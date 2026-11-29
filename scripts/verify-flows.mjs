@@ -10,6 +10,11 @@
  *   npm run verify                      # local fake webhook
  *   WEBHOOK_URL=https://discord.com/api/webhooks/... npm run verify
  *   PORT=3200 npm run verify            # default 3100
+ *   npm run verify:live                 # live AMC API instead (needs AMC_API_KEY), read-only
+ *
+ * Live mode searches real theatres, stars one, watches a few now-playing movies and
+ * polls twice. It can't force AMC to add showtimes, so it checks the silent first poll,
+ * real showtimes on the dashboard, and that a re-poll adds nothing.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -17,6 +22,11 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 
+const LIVE = process.argv.includes("--live");
+if (LIVE && !process.env.AMC_API_KEY) {
+  console.error("--live needs AMC_API_KEY.");
+  process.exit(1);
+}
 const PORT = Number(process.env.PORT || 3100);
 const BASE = `http://localhost:${PORT}`;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "amc-verify-"));
@@ -49,7 +59,10 @@ const realWebhook = Boolean(process.env.WEBHOOK_URL);
 
 // ---------- dev server ----------
 const server = spawn("npx", ["next", "dev", "-p", String(PORT)], {
-  env: { ...process.env, DATABASE_URL: dbFile, AMC_MODE: "mock", DISABLE_SCHEDULER: "1", AMC_API_KEY: "" },
+  env: { ...process.env, DATABASE_URL: dbFile,
+    DISABLE_SCHEDULER: "1",
+    ...(LIVE ? { AMC_MODE: "live" } : { AMC_MODE: "mock", AMC_API_KEY: "" }),
+  },
   stdio: ["ignore", "pipe", "pipe"],
   detached: true,
 });
@@ -143,12 +156,58 @@ async function callAction(name, args = []) {
   return r.text();
 }
 
-// ---------- flows ----------
-try {
-  process.stdout.write(`Starting next dev on :${PORT} (scratch DB ${dbFile})…`);
-  await waitForServer();
-  console.log(" up.");
+// ---------- live flow ----------
+async function liveFlows() {
+  const theatreForms = (html) => forms(html).filter((f) => f.fields.theatre);
+  const pollError = (html) => html.match(/<pre[^>]*bg-red-50[^>]*>([^<]*)/)?.[1];
+  const redError = (html) => html.match(/class="[^"]*text-red-600[^"]*">([^<]+)</)?.[1];
 
+  section("Theatre search (live)");
+  const zipHtml = await page("/theatres?q=10001");
+  const zip = theatreForms(zipHtml).map((f) => JSON.parse(f.fields.theatre));
+  check("zip 10001 finds theatres", zip.length >= 5, `${zip.length} found; ${redError(zipHtml) ?? ""}`);
+  check("nearest is AMC 34th Street 14", zip[0]?.name === "AMC 34th Street 14", zip[0]?.name);
+  const cityHtml = await page("/theatres?q=Springfield");
+  const city = theatreForms(cityHtml).length;
+  check("city name finds theatres", city >= 1, `${city} found; ${redError(cityHtml) ?? ""}`);
+  const nonsense = text(await page("/theatres?q=zzqxv"));
+  check("nonsense query shows the empty state", nonsense.includes("No theatres found"), nonsense.slice(0, 300));
+
+  const theatre = zip[0];
+  await submit("/theatres?q=10001", (f) => f.fields.theatre && JSON.parse(f.fields.theatre).id === theatre.id);
+  check(`starred ${theatre.name}`, text(await page("/theatres")).includes(theatre.name));
+
+  section("Movies (live)");
+  const moviesHtml = await page("/movies");
+  check("no API errors on /movies", !redError(moviesHtml), redError(moviesHtml));
+  const listed = forms(moviesHtml).filter((f) => f.fields.movie).map((f) => JSON.parse(f.fields.movie));
+  check("Now playing + Coming soon have live movies", listed.length >= 20, `${listed.length} movies`);
+  // Watch the first few; at least one should be playing at a big Manhattan theatre.
+  const picks = listed.slice(0, 5);
+  for (const mv of picks) await submit("/movies", movieForm(mv.name));
+  check(`watching ${picks.length} movies`, (text(await page("/movies")).match(/Watching ✓/g) ?? []).length === picks.length * 2);
+
+  section("Polling (live)");
+  await submit("/", buttonForm("Check now"));
+  let html = await page("/");
+  let dash = text(html);
+  check("poll ran", !dash.includes("Not checked yet"));
+  check("no poll errors", !pollError(html), pollError(html));
+  const counts = [...dash.matchAll(new RegExp(`${theatre.name} (\\d+) showtimes`, "g"))].map((m) => Number(m[1]));
+  check("dashboard shows real showtimes", counts.some((n) => n > 0), dash.slice(0, 500));
+  check("showtimes link to AMC to buy", /href="https:\/\/www\.amctheatres\.com\/[^"]+"/.test(html));
+  check("first poll seeds silently (no alerts)", (await alertFeed()).includes("No alerts yet"));
+
+  await submit("/", buttonForm("Check now"));
+  html = await page("/");
+  check("re-poll: no errors", !pollError(html), pollError(html));
+  const feed = await alertFeed();
+  // AMC could genuinely add a showtime in the seconds between polls, so say so if this fails.
+  check("re-poll adds no alerts", feed.includes("No alerts yet"), `(AMC may have just added showtimes) ${feed.slice(0, 300)}`);
+}
+
+// ---------- mock flows ----------
+async function mockFlows() {
   section("Setup");
   await submit("/theatres?q=62701", (f) => f.fields.theatre && JSON.parse(f.fields.theatre).id === 9001);
   check("starred AMC Riverside 16", text(await page("/theatres")).includes("AMC Riverside 16"));
@@ -252,6 +311,14 @@ try {
   await submit("/movies", (f) => "id" in f.fields && f.text.includes("Remove"));
   p = await pills();
   check("Remove deletes a deadline", p.met + p.waiting + p.missed === 1, JSON.stringify(p));
+}
+
+// ---------- run ----------
+try {
+  process.stdout.write(`Starting next dev on :${PORT} in ${LIVE ? "LIVE" : "mock"} mode (scratch DB ${dbFile})…`);
+  await waitForServer();
+  console.log(" up.");
+  await (LIVE ? liveFlows() : mockFlows());
 } catch (err) {
   failures++;
   console.error(`\n✗ ${err.stack || err}`);
@@ -260,5 +327,5 @@ try {
 }
 
 console.log(failures ? `\n${failures} check(s) failed.` : "\nAll checks passed.");
-if (realWebhook && !failures) console.log("Check your channel for the test message and the Glass Meridian alert.");
+if (realWebhook && !failures && !LIVE) console.log("Check your channel for the test message and the Glass Meridian alert.");
 process.exit(failures ? 1 : 0);

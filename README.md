@@ -95,6 +95,7 @@ npm run lint
 npm run verify    # end-to-end: starts next dev on :3100 with a scratch DB in mock mode
                   # and drives theatres, watchlist, alerts and deadlines (~1 min)
 WEBHOOK_URL=https://discord.com/api/webhooks/... npm run verify   # also send to a real webhook
+npm run verify:live   # same idea against the live AMC API (needs AMC_API_KEY): search, star, watch, poll twice
 ```
 
 The core logic is `src/lib/poll/runPoll.ts`. Each poll fetches showtimes for every starred theatre × day ahead, diffs them against the `showtimes_seen` table, and creates one alert per movie/theatre pair with new showtimes. A deadline is `met` once any showtime exists in its scope. It is `missed` once its date has passed, but only if that poll had no errors.

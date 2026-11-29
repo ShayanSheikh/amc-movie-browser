@@ -10,7 +10,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "amc:smoke": "tsx scripts/amc-smoke.ts",
-    "verify": "node scripts/verify-flows.mjs"
+    "verify": "node scripts/verify-flows.mjs",
+    "verify:live": "node scripts/verify-flows.mjs --live"
   },
   "dependencies": {
     "better-sqlite3": "^13.1.1",

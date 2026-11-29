@@ -78,7 +78,7 @@ export class AmcHttpError extends Error {
   constructor(
     public status: number,
     public path: string,
-    body: string,
+    public body: string,
   ) {
     super(`AMC API ${status} on ${path}: ${body.slice(0, 200)}`);
   }
@@ -102,11 +102,14 @@ export class HttpAmcClient implements AmcClient {
 
   async searchTheatres(query: string): Promise<Theatre[]> {
     return this.cached(`theatres:${query}`, 60 * 60_000, async () => {
-      const suggestions = await this.getAllPages(
-        ENDPOINTS.locationSuggestions(query),
-        "suggestions",
-        LocationSuggestionSchema,
-      );
+      let suggestions: z.infer<typeof LocationSuggestionSchema>[];
+      try {
+        suggestions = await this.getAllPages(ENDPOINTS.locationSuggestions(query), "suggestions", LocationSuggestionSchema);
+      } catch (err) {
+        // A query that matches nothing comes back as 400 with error code 5004, not as an empty list.
+        if (err instanceof AmcHttpError && err.status === 400 && /"code"\s*:\s*5004\b/.test(err.body)) return [];
+        throw err;
+      }
       const coords = new Map<string, { lat: number; lng: number }>();
       for (const s of suggestions) {
         const c = suggestionCoords(s);
