@@ -1,0 +1,1 @@
+ALTER TABLE `watchlist` ADD `on_sale_seen_at` text;

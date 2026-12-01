@@ -44,6 +44,39 @@ beforeEach(() => {
 });
 
 describe("runPoll", () => {
+  const onSaleAlerts = () => allAlerts().filter((a) => a.kind === "tickets_on_sale");
+
+  it("alerts once when a watched movie's tickets go on sale", async () => {
+    favorite(RIVERSIDE);
+    await seedMovie(GLASS_MERIDIAN); // mock: on sale tomorrow at step 0, an hour ago from step 1
+    db.update(settings).set({ webhookUrl: "https://example.com/hook" }).run();
+    db.insert(watchlist).values({ movieId: GLASS_MERIDIAN }).run();
+
+    await poll();
+    expect(onSaleAlerts()).toHaveLength(0);
+
+    step = 1;
+    await poll();
+    const [a] = onSaleAlerts();
+    expect(onSaleAlerts()).toHaveLength(1);
+    expect(a.payload.title).toBe("Tickets on sale: Glass Meridian");
+    expect(a.payload.lines[1]).toBe("Opens Wed, Nov 18.");
+    expect(send).toHaveBeenCalledWith(expect.anything(), "tickets_on_sale", expect.anything());
+
+    await poll();
+    expect(onSaleAlerts()).toHaveLength(1);
+  });
+
+  it("skips the on-sale alert when the time passed long ago", async () => {
+    favorite(RIVERSIDE);
+    await seedMovie(72003); // The Long Thaw: on sale 10 days after NOW
+    db.insert(watchlist).values({ movieId: 72003 }).run();
+
+    await poll(new Date(NOW.getTime() + 15 * 86_400_000)); // first noticed 5 days late
+    expect(onSaleAlerts()).toHaveLength(0);
+    expect(db.select().from(watchlist).get()!.onSaleSeenAt).not.toBeNull();
+  });
+
   it("refreshes A-List and on-sale details of watched movies, and a failed refresh is not a poll error", async () => {
     favorite(RIVERSIDE);
     // Stored before these fields existed: both null.
@@ -53,7 +86,7 @@ describe("runPoll", () => {
     await poll();
     const m = db.select().from(movies).where(eq(movies.id, PAPER_COMETS)).get()!;
     expect(m.aListEligible).toBe(false);
-    expect(m.ticketsOnSaleAt).toBe(new Date(2026, 10, 13).toISOString()); // mock: on sale 2 days out
+    expect(m.ticketsOnSaleAt).toBe(new Date(2026, 10, 9).toISOString()); // mock: on sale since 2 days ago
     expect(m.releaseDate).toBe("2026-11-16");
 
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

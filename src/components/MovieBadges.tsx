@@ -1,17 +1,7 @@
 import type { Movie } from "@/lib/amc";
-import { toLocalDate } from "@/lib/dates";
+import { formatInstant, toLocalDate } from "@/lib/dates";
 
 const PILL = "rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap";
-
-function formatOnSale(utcIso: string): string {
-  return new Date(utcIso).toLocaleString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
 
 /**
  * A-List eligibility, plus the ticket on-sale date for movies that haven't opened yet.
@@ -32,7 +22,7 @@ export function MovieBadges({ movie, now = new Date() }: { movie: Pick<Movie, "a
       )}
       {validOnSale && validOnSale > now && (
         <span className={`${PILL} bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300`}>
-          Tickets on sale {formatOnSale(movie.ticketsOnSaleAt!)}
+          Tickets on sale {formatInstant(movie.ticketsOnSaleAt!)}
         </span>
       )}
       {validOnSale && validOnSale <= now && upcoming && (

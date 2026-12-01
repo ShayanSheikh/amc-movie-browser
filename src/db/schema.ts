@@ -35,6 +35,11 @@ export const watchlist = sqliteTable("watchlist", {
     .references(() => movies.id, { onDelete: "cascade" }),
   notes: text("notes"),
   addedAt: createdAt(),
+  /**
+   * Set once the movie's ticket on-sale time has been dealt with: alerted, or skipped because
+   * tickets were already on sale when it was added (or the time passed long ago).
+   */
+  onSaleSeenAt: text("on_sale_seen_at"),
 });
 
 /**
@@ -83,7 +88,7 @@ export const deadlines = sqliteTable("deadlines", {
   createdAt: createdAt(),
 });
 
-export type AlertKind = "new_showtimes" | "deadline_met" | "deadline_missed" | "test";
+export type AlertKind = "new_showtimes" | "tickets_on_sale" | "deadline_met" | "deadline_missed" | "test";
 
 export interface AlertPayload {
   title: string;

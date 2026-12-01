@@ -15,7 +15,7 @@ import {
 } from "../../db/schema";
 import type { AmcClient } from "../amc/client";
 import type { Showtime } from "../amc/types";
-import { dateRange, formatDay, formatTime, toLocalDate, toLocalIso } from "../dates";
+import { dateRange, formatDay, formatInstant, formatTime, toLocalDate, toLocalIso } from "../dates";
 import { sendWebhook } from "../notify/webhook";
 
 export interface PollDeps {
@@ -36,6 +36,8 @@ export interface PollSummary {
 }
 
 const MAX_LINES = 15;
+/** An on-sale time older than this when first noticed (app was off, or watched long ago) is skipped silently. */
+const ON_SALE_ALERT_WINDOW_MS = 48 * 60 * 60_000;
 /** Retry failed webhook deliveries for this long, then give up (they stay in the in-app feed). */
 const DELIVERY_RETRY_MS = 24 * 60 * 60_000;
 
@@ -247,6 +249,26 @@ export async function runPoll({ db, client, now = new Date(), send = sendWebhook
           },
         });
       }
+    }
+
+    // Tickets on sale: once per watched movie, when its on-sale time passes.
+    for (const w of tx.select().from(watchlist).where(isNull(watchlist.onSaleSeenAt)).all()) {
+      const m = movieById.get(w.movieId);
+      const onSale = m?.ticketsOnSaleAt ? new Date(m.ticketsOnSaleAt).getTime() : NaN;
+      if (!m || !(onSale <= now.getTime())) continue;
+      tx.update(watchlist).set({ onSaleSeenAt: stamp }).where(eq(watchlist.movieId, w.movieId)).run();
+      if (now.getTime() - onSale > ON_SALE_ALERT_WINDOW_MS) continue;
+      newAlerts.push({
+        kind: "tickets_on_sale",
+        payload: {
+          title: `Tickets on sale: ${m.name}`,
+          lines: [
+            `Online ticket sales opened ${formatInstant(m.ticketsOnSaleAt!)}.`,
+            ...(m.releaseDate ? [`Opens ${formatDay(m.releaseDate)}.`] : []),
+          ],
+          movieId: m.id,
+        },
+      });
     }
 
     for (const a of newAlerts) {

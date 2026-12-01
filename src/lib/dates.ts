@@ -47,6 +47,17 @@ export function formatDay(date: string): string {
   });
 }
 
+/** A UTC instant (e.g. "2026-11-25T06:00:00Z") in the server's timezone, e.g. "Wed, Nov 25, 12:00 AM". */
+export function formatInstant(utcIso: string): string {
+  return new Date(utcIso).toLocaleString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 export function formatTime(localIso: string): string {
   const [hh, mm] = localIso.slice(11, 16).split(":").map(Number);
   const h12 = hh % 12 || 12;

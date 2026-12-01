@@ -229,7 +229,7 @@ async function mockFlows() {
   const row = (t, name) => t.slice(t.indexOf(name), t.indexOf(name) + 160);
   check("A-List badge on an eligible movie", row(movies0, "Starfall").includes("A-List") && !row(movies0, "Starfall").includes("No A-List"), row(movies0, "Starfall"));
   check('"No A-List" on an ineligible movie', row(movies0, "Midnight Cartographers").includes("No A-List"), row(movies0, "Midnight Cartographers"));
-  check('"Tickets on sale now" for a coming-soon movie already on sale', row(movies0, "Glass Meridian").includes("Tickets on sale now"), row(movies0, "Glass Meridian"));
+  check('"Tickets on sale now" for a coming-soon movie already on sale', row(movies0, "Paper Comets").includes("Tickets on sale now"), row(movies0, "Paper Comets"));
   check("future on-sale date shown", /Tickets on sale \w{3}, \w{3} \d+/.test(row(movies0, "The Long Thaw")), row(movies0, "The Long Thaw"));
   check("no on-sale badge for a movie already playing", !row(movies0, "Starfall").includes("Tickets on sale"), row(movies0, "Starfall"));
 
@@ -245,7 +245,7 @@ async function mockFlows() {
   let dash = text(await page("/"));
   check("dashboard shows Starfall with notes", dash.includes("Starfall") && dash.includes("IMAX 70mm only"));
   check("dashboard shows Glass Meridian", dash.includes("Glass Meridian"));
-  check("dashboard shows badges", row(dash, "Glass Meridian").includes("A-List") && row(dash, "Glass Meridian").includes("Tickets on sale now"), row(dash, "Glass Meridian"));
+  check("dashboard shows badges", row(dash, "Glass Meridian").includes("A-List") && /Tickets on sale \w{3}, /.test(row(dash, "Glass Meridian")), row(dash, "Glass Meridian"));
 
   await submit("/movies", movieForm("The Long Thaw"));
   await submit("/movies", movieForm("The Long Thaw"));
@@ -273,15 +273,18 @@ async function mockFlows() {
   await submit("/", buttonForm("Check now"));
   const feed = await alertFeed();
   check('"Tickets are up: Glass Meridian" alert in-app', feed.includes("Tickets are up: Glass Meridian @ AMC Riverside 16"), feed.slice(0, 400));
+  check('"Tickets on sale: Glass Meridian" alert in-app', feed.includes("Tickets on sale: Glass Meridian"), feed.slice(0, 400));
   check("Starfall gets a new-showtimes alert for the extra days", /\d+ new showtimes: Starfall @ AMC Riverside 16/.test(feed));
   check("alerts marked sent", feed.includes("· sent") && !feed.includes("send failed"));
   if (!realWebhook) {
     const bodies = received.slice(before);
     check("alerts delivered to webhook", bodies.some((b) => b.kind === "new_showtimes" && b.title.includes("Tickets are up: Glass Meridian")), JSON.stringify(bodies).slice(0, 300));
+    check("on-sale alert delivered to webhook", bodies.some((b) => b.kind === "tickets_on_sale" && b.title.includes("Glass Meridian")), JSON.stringify(bodies.map((b) => b.kind)));
   }
 
   await submit("/", buttonForm("Check now"));
   const feed2 = await alertFeed();
+  check("on-sale alert is not repeated", (feed2.match(/Tickets on sale: Glass Meridian/g) ?? []).length === 1, feed2.slice(0, 400));
   check("re-polling without changes adds no alerts", (feed2.match(/@ AMC Riverside 16/g) ?? []).length === (feed.match(/@ AMC Riverside 16/g) ?? []).length);
 
   await submit("/", buttonForm("Clear"));

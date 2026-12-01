@@ -29,13 +29,18 @@ function upsertMovie(m: Movie) {
   getDb().insert(movies).values(m).onConflictDoUpdate({ target: movies.id, set: m }).run();
 }
 
+/** Tickets already on sale when a movie is added: nothing to alert about later. */
+function onSaleSeenAt(ticketsOnSaleAt: string | null | undefined): string | null {
+  return ticketsOnSaleAt && new Date(ticketsOnSaleAt) <= new Date() ? new Date().toISOString() : null;
+}
+
 export async function toggleWatch(formData: FormData) {
   const m = JSON.parse(String(formData.get("movie"))) as Movie;
   const db = getDb();
   upsertMovie(m);
   const existing = db.select().from(watchlist).where(eq(watchlist.movieId, m.id)).get();
   if (existing) db.delete(watchlist).where(eq(watchlist.movieId, m.id)).run();
-  else db.insert(watchlist).values({ movieId: m.id }).run();
+  else db.insert(watchlist).values({ movieId: m.id, onSaleSeenAt: onSaleSeenAt(m.ticketsOnSaleAt) }).run();
   refreshAll();
 }
 
@@ -48,7 +53,8 @@ export async function addDeadline(formData: FormData) {
   db.insert(deadlines)
     .values({ movieId, theatreId: theatreRaw === "any" ? null : Number(theatreRaw), deadlineDate })
     .run();
-  db.insert(watchlist).values({ movieId }).onConflictDoNothing().run();
+  const movie = db.select().from(movies).where(eq(movies.id, movieId)).get();
+  db.insert(watchlist).values({ movieId, onSaleSeenAt: onSaleSeenAt(movie?.ticketsOnSaleAt) }).onConflictDoNothing().run();
   refreshAll();
 }
 
