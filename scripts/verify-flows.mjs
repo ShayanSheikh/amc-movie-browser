@@ -182,8 +182,12 @@ async function liveFlows() {
   check("no API errors on /movies", !redError(moviesHtml), redError(moviesHtml));
   const listed = forms(moviesHtml).filter((f) => f.fields.movie).map((f) => JSON.parse(f.fields.movie));
   check("Now playing + Coming soon have live movies", listed.length >= 20, `${listed.length} movies`);
-  const aList = listed.filter((mv) => typeof mv.aListEligible === "boolean").length;
-  check("AMC sends A-List eligibility", aList >= listed.length * 0.9, `${aList}/${listed.length} have it`);
+  const noAList = listed.filter((mv) => typeof mv.aListEligible !== "boolean");
+  check(
+    "AMC sends A-List eligibility for every movie",
+    noAList.length === 0,
+    `${noAList.length}/${listed.length} missing: ${noAList.slice(0, 10).map((mv) => mv.name).join(" | ")}`,
+  );
   check("A-List badges render", text(moviesHtml).includes("A-List"));
   const onSale = listed.filter((mv) => mv.ticketsOnSaleAt).length;
   check("AMC sends on-sale dates", onSale > 0, `${onSale}/${listed.length} have it`);
