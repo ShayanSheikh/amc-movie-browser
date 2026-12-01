@@ -39,6 +39,26 @@ const MAX_LINES = 15;
 /** Retry failed webhook deliveries for this long, then give up (they stay in the in-app feed). */
 const DELIVERY_RETRY_MS = 24 * 60 * 60_000;
 
+/**
+ * A-List eligibility, the on-sale date and the release date can change after a movie is added,
+ * so refresh watched movies from the movie lists (cached by the live client). A failure here is
+ * only logged: it must not count as a poll error, which would hold back "missed" deadlines.
+ */
+async function refreshMovieDetails(db: Db, client: AmcClient, ids: number[]) {
+  const want = new Set(ids);
+  for (const list of ["now-playing", "coming-soon"] as const) {
+    try {
+      for (const m of await client.listMovies(list)) {
+        if (!want.has(m.id)) continue;
+        const { id, ...details } = m;
+        db.update(movies).set(details).where(eq(movies.id, id)).run();
+      }
+    } catch (err) {
+      console.warn(`[poll] could not refresh ${list} movie details: ${(err as Error).message}`);
+    }
+  }
+}
+
 export async function runPoll({ db, client, now = new Date(), send = sendWebhook }: PollDeps): Promise<PollSummary> {
   const today = toLocalDate(now);
   const nowLocal = toLocalIso(now);
@@ -69,6 +89,7 @@ export async function runPoll({ db, client, now = new Date(), send = sendWebhook
   ]);
   summary.theatres = theatreIds.length;
   summary.movies = movieIds.length;
+  if (movieIds.length) await refreshMovieDetails(db, client, movieIds);
 
   const movieById = new Map(
     (movieIds.length ? db.select().from(movies).where(inArray(movies.id, movieIds)).all() : []).map((m) => [m.id, m]),

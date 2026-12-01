@@ -34,17 +34,26 @@ interface MockMovie {
   /** Release step at which showtimes first appear. */
   fromStep?: number;
   formats: (string | null)[];
+  /** Defaults to true. */
+  aList?: boolean;
+  /** Online sales open this many days from today (midnight local). Defaults to 30 days before release. */
+  onSaleOffsetDays?: number;
 }
 
 const MOCK_MOVIES: MockMovie[] = [
   { id: 71001, name: "Starfall", releaseOffsetDays: -14, list: "now-playing", rating: "PG-13", runTime: 142, formats: ["IMAX", null, "DOLBY", null] },
   { id: 71002, name: "The Quiet Harbor", releaseOffsetDays: -7, list: "now-playing", rating: "R", runTime: 118, formats: [null, null, null] },
   { id: 71003, name: "Neon Orchard", releaseOffsetDays: -3, list: "now-playing", rating: "PG", runTime: 101, theatres: [9001, 9002, 9004, 9005], formats: [null, "3D", null] },
-  { id: 71004, name: "Midnight Cartographers", releaseOffsetDays: -21, list: "now-playing", rating: "PG-13", runTime: 127, theatres: [9002, 9005], formats: ["LASER", null] },
-  { id: 72001, name: "Glass Meridian", releaseOffsetDays: 7, list: "coming-soon", rating: "PG-13", runTime: 155, fromStep: 1, formats: ["IMAX", "70MM", null, "DOLBY"] },
-  { id: 72002, name: "Paper Comets", releaseOffsetDays: 5, list: "coming-soon", rating: "R", runTime: 109, theatres: [9003], formats: [null, null] },
-  { id: 72003, name: "The Long Thaw", releaseOffsetDays: 40, list: "coming-soon", rating: "PG", runTime: 96, formats: [null] },
+  { id: 71004, name: "Midnight Cartographers", releaseOffsetDays: -21, list: "now-playing", rating: "PG-13", runTime: 127, theatres: [9002, 9005], formats: ["LASER", null], aList: false },
+  { id: 72001, name: "Glass Meridian", releaseOffsetDays: 7, list: "coming-soon", rating: "PG-13", runTime: 155, fromStep: 1, formats: ["IMAX", "70MM", null, "DOLBY"], onSaleOffsetDays: -2 },
+  { id: 72002, name: "Paper Comets", releaseOffsetDays: 5, list: "coming-soon", rating: "R", runTime: 109, theatres: [9003], formats: [null, null], aList: false, onSaleOffsetDays: 2 },
+  { id: 72003, name: "The Long Thaw", releaseOffsetDays: 40, list: "coming-soon", rating: "PG", runTime: 96, formats: [null], onSaleOffsetDays: 10 },
 ];
+
+function onSaleAt(today: string, offsetDays: number): string {
+  const [y, m, d] = addDays(today, offsetDays).split("-").map(Number);
+  return new Date(y, m - 1, d).toISOString();
+}
 
 const SLOTS = ["11:00", "14:15", "17:30", "20:45"];
 
@@ -83,6 +92,8 @@ export class MockAmcClient implements AmcClient {
       posterUrl: null,
       runTime: m.runTime,
       rating: m.rating,
+      aListEligible: m.aList ?? true,
+      ticketsOnSaleAt: onSaleAt(today, m.onSaleOffsetDays ?? m.releaseOffsetDays - 30),
     }));
   }
 

@@ -182,6 +182,12 @@ async function liveFlows() {
   check("no API errors on /movies", !redError(moviesHtml), redError(moviesHtml));
   const listed = forms(moviesHtml).filter((f) => f.fields.movie).map((f) => JSON.parse(f.fields.movie));
   check("Now playing + Coming soon have live movies", listed.length >= 20, `${listed.length} movies`);
+  const aList = listed.filter((mv) => typeof mv.aListEligible === "boolean").length;
+  check("AMC sends A-List eligibility", aList >= listed.length * 0.9, `${aList}/${listed.length} have it`);
+  check("A-List badges render", text(moviesHtml).includes("A-List"));
+  const onSale = listed.filter((mv) => mv.ticketsOnSaleAt).length;
+  check("AMC sends on-sale dates", onSale > 0, `${onSale}/${listed.length} have it`);
+  console.log(`      (${listed.filter((mv) => mv.aListEligible === false).length} not A-List; ${onSale} with an on-sale date)`);
   // Watch the first few; at least one should be playing at a big Manhattan theatre.
   const picks = listed.slice(0, 5);
   for (const mv of picks) await submit("/movies", movieForm(mv.name));
@@ -216,6 +222,12 @@ async function mockFlows() {
   const movies0 = text(await page("/movies"));
   check("/movies lists Now playing and Coming soon", movies0.includes("Now playing") && movies0.includes("Coming soon"));
   check("watchlist starts empty", movies0.includes("Nothing yet"));
+  const row = (t, name) => t.slice(t.indexOf(name), t.indexOf(name) + 160);
+  check("A-List badge on an eligible movie", row(movies0, "Starfall").includes("A-List") && !row(movies0, "Starfall").includes("No A-List"), row(movies0, "Starfall"));
+  check('"No A-List" on an ineligible movie', row(movies0, "Midnight Cartographers").includes("No A-List"), row(movies0, "Midnight Cartographers"));
+  check('"Tickets on sale now" for a coming-soon movie already on sale', row(movies0, "Glass Meridian").includes("Tickets on sale now"), row(movies0, "Glass Meridian"));
+  check("future on-sale date shown", /Tickets on sale \w{3}, \w{3} \d+/.test(row(movies0, "The Long Thaw")), row(movies0, "The Long Thaw"));
+  check("no on-sale badge for a movie already playing", !row(movies0, "Starfall").includes("Tickets on sale"), row(movies0, "Starfall"));
 
   await submit("/movies", movieForm("Starfall")); // now playing
   await submit("/movies", movieForm("Glass Meridian")); // coming soon
@@ -229,6 +241,7 @@ async function mockFlows() {
   let dash = text(await page("/"));
   check("dashboard shows Starfall with notes", dash.includes("Starfall") && dash.includes("IMAX 70mm only"));
   check("dashboard shows Glass Meridian", dash.includes("Glass Meridian"));
+  check("dashboard shows badges", row(dash, "Glass Meridian").includes("A-List") && row(dash, "Glass Meridian").includes("Tickets on sale now"), row(dash, "Glass Meridian"));
 
   await submit("/movies", movieForm("The Long Thaw"));
   await submit("/movies", movieForm("The Long Thaw"));

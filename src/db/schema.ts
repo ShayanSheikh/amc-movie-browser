@@ -25,6 +25,8 @@ export const movies = sqliteTable("movies", {
   posterUrl: text("poster_url"),
   runTime: integer("run_time"),
   rating: text("rating"),
+  aListEligible: integer("a_list_eligible", { mode: "boolean" }),
+  ticketsOnSaleAt: text("tickets_on_sale_at"), // UTC ISO
 });
 
 export const watchlist = sqliteTable("watchlist", {

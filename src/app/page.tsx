@@ -5,6 +5,7 @@ import { allDeadlines, favoriteTheatres, recentAlerts, upcomingShowtimes, watche
 import { clearAlerts, pollNowAction } from "./actions";
 import { SubmitButton } from "@/components/SubmitButton";
 import { StatusPill } from "@/components/StatusPill";
+import { MovieBadges } from "@/components/MovieBadges";
 
 const DAYS_SHOWN = 7;
 
@@ -66,6 +67,7 @@ export default function Dashboard() {
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
+                <MovieBadges movie={movie} />
               </div>
               {notes && <p className="mb-2 text-sm text-zinc-500 italic">{notes}</p>}
               {movieDeadlines.map(({ deadline: d, theatreName }) => (

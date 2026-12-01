@@ -44,6 +44,26 @@ beforeEach(() => {
 });
 
 describe("runPoll", () => {
+  it("refreshes A-List and on-sale details of watched movies, and a failed refresh is not a poll error", async () => {
+    favorite(RIVERSIDE);
+    // Stored before these fields existed: both null.
+    db.insert(movies).values({ id: PAPER_COMETS, name: "Paper Comets", aListEligible: null, ticketsOnSaleAt: null }).run();
+    db.insert(watchlist).values({ movieId: PAPER_COMETS }).run();
+
+    await poll();
+    const m = db.select().from(movies).where(eq(movies.id, PAPER_COMETS)).get()!;
+    expect(m.aListEligible).toBe(false);
+    expect(m.ticketsOnSaleAt).toBe(new Date(2026, 10, 13).toISOString()); // mock: on sale 2 days out
+    expect(m.releaseDate).toBe("2026-11-16");
+
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const broken: AmcClient = { ...client, getShowtimes: client.getShowtimes.bind(client), searchTheatres: client.searchTheatres.bind(client), listMovies: () => Promise.reject(new Error("boom")) };
+    const summary = await poll(NOW, broken);
+    expect(summary.errors).toEqual([]);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   it("seeds silently on first poll, then alerts only on new showtimes", async () => {
     favorite(RIVERSIDE);
     await seedMovie(STARFALL);

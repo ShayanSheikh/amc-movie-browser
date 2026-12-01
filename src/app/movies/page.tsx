@@ -4,6 +4,7 @@ import { allDeadlines, favoriteTheatres, watchedMovies } from "@/lib/queries";
 import { addDeadline, deleteDeadline, toggleWatch, updateNotes } from "../actions";
 import { SubmitButton } from "@/components/SubmitButton";
 import { StatusPill } from "@/components/StatusPill";
+import { MovieBadges } from "@/components/MovieBadges";
 
 async function loadList(list: MovieList): Promise<{ movies: Movie[]; error: string | null }> {
   try {
@@ -47,6 +48,9 @@ export default async function MoviesPage() {
                   <div>
                     <p className="font-medium">{movie.name}</p>
                     {movie.releaseDate && <p className="text-xs text-zinc-500">Release {formatDay(movie.releaseDate)}</p>}
+                    <div className="mt-1">
+                      <MovieBadges movie={movie} />
+                    </div>
                   </div>
                   <WatchButton movie={movie} watching />
                 </div>
@@ -107,6 +111,9 @@ export default async function MoviesPage() {
                   <p className="text-xs text-zinc-500">
                     {[m.rating, m.runTime && `${m.runTime} min`, m.releaseDate && formatDay(m.releaseDate)].filter(Boolean).join(" · ")}
                   </p>
+                  <div className="mt-1">
+                    <MovieBadges movie={m} />
+                  </div>
                 </div>
                 <WatchButton movie={m} watching={watchedIds.has(m.id)} />
               </li>

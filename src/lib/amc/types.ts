@@ -32,6 +32,9 @@ export const MovieSchema = z.looseObject({
   releaseDateUtc: z.string().nullish(),
   runTime: z.number().nullish(),
   mpaaRating: z.string().nullish(),
+  availableForAList: z.boolean().nullish(),
+  /** When online ticket sales open, e.g. "2026-11-25T06:00:00Z". */
+  onlineTicketAvailabilityDateUtc: z.string().nullish(),
   media: z
     .looseObject({
       posterDynamic: z.string().nullish(),
@@ -87,6 +90,10 @@ export interface Movie {
   posterUrl: string | null;
   runTime: number | null;
   rating: string | null;
+  /** Whether AMC Stubs A-List covers it. Null when AMC doesn't say. */
+  aListEligible: boolean | null;
+  /** When online ticket sales open (UTC ISO). */
+  ticketsOnSaleAt: string | null;
 }
 
 export interface Showtime {
@@ -124,6 +131,8 @@ export function normalizeMovie(m: AmcMovie): Movie {
     posterUrl: m.media?.posterDynamic || m.media?.posterStandard || m.media?.posterLarge || null,
     runTime: m.runTime ?? null,
     rating: m.mpaaRating ?? null,
+    aListEligible: m.availableForAList ?? null,
+    ticketsOnSaleAt: m.onlineTicketAvailabilityDateUtc ?? null,
   };
 }
 
