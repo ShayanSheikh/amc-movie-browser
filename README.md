@@ -20,7 +20,7 @@ Pages:
 
 - **/** shows the dashboard: your watchlist with per-movie showtime status, deadlines and the alert feed.
 - **/theatres**: search by zip or city, then star theatres. Only starred theatres get polled.
-- **/movies**: Now playing and Coming soon. Add movies to your watchlist (with notes) and add deadlines.
+- **/movies**: Now playing and Coming soon. Add movies to your watchlist (with notes) and add deadlines. Each watched movie also has a **Formats** filter and a **70mm alerts** toggle (see below).
 - **/settings**: webhook URL, poll interval, how many days ahead to check, "Check now", and mock controls.
 
 ## Mock mode
@@ -30,6 +30,16 @@ With no `AMC_API_KEY` set, the app uses built-in fixture data (`src/lib/amc/mock
 To simulate new showtimes appearing, go to /settings → Mock data controls, click **Advance →**, then **Check now**. At step 1, Glass Meridian goes on sale. Paper Comets only ever plays at AMC Harborview 8, which makes it handy for testing deadlines. The first poll after you add a theatre or movie fills the baseline silently, so you won't get alerts for showtimes that already existed.
 
 If `AMC_API_KEY` is exported in your shell but you want mock data anyway, set `AMC_MODE=mock`.
+
+## Watchlist extras
+
+**A-List and on-sale badges.** Movies on /movies and the dashboard show "A-List" or "No A-List" (from AMC's movie-level `availableForAList`), and "Tickets on sale <date>" or "Tickets on sale now" when AMC gives an on-sale time. Each poll refreshes these for watched movies.
+
+**Tickets-on-sale alert.** Fires once per watched movie on the first poll after its on-sale time passes. It's skipped if the movie was already on sale when you watched it, or if the app first notices the on-sale time more than 48 hours late (for example, the app was off). In practice it rarely fires live: AMC's on-sale field is almost always just the movie's release day, which the app treats as unknown. The reliable "tickets are up" signal is showtimes appearing, which the regular new-showtime alert covers. Mock mode exercises it: Glass Meridian goes on sale at mock step 1.
+
+**Format filter.** Pick a format (e.g. "IMAX 70MM") on a watchlist row and only showtimes in exactly that format count: the dashboard, new-showtime alerts, deadlines and the 70mm check all ignore the rest. Changing the filter re-seeds that movie silently on the next check.
+
+**70mm alerts.** Turn on "70mm alerts" for a movie and the app checks your starred theatres every 5 minutes for 70mm showtimes on dates that had none, then sends a `new_70mm_dates` alert listing the new dates and times with a buy link. Each check fetches the day or two past the furthest date each theatre has posted (2 requests per theatre). Once an hour, and right after a movie is switched on or a theatre is starred, it sweeps every posted date to catch shows added to dates already on sale. The first sweep for a movie/theatre pair is silent. If AMC returns `429`, the check backs off for 10, 20, 40, then 60 minutes. You need a starred 70mm theatre (e.g. AMC Lincoln Square 13) for this to find anything.
 
 ## Going live
 
@@ -54,13 +64,13 @@ Paste a webhook URL on /settings and use **Send test** to check it. The format i
 | `https://hooks.slack.com/...` | Slack header + section blocks |
 | anything else | generic JSON: `{ kind, title, text, lines, url?, movieId?, theatreId? }` |
 
-Alert types: `new_showtimes`, `deadline_met`, `deadline_missed`, `test`. Every alert also stays in the in-app feed. If a delivery fails, it's retried on each poll for 24 hours, then dropped (it stays in the feed).
+Alert types: `new_showtimes`, `tickets_on_sale`, `new_70mm_dates`, `deadline_met`, `deadline_missed`, `test`. Every alert also stays in the in-app feed. If a delivery fails, it's retried on each poll for 24 hours, then dropped (it stays in the feed).
 
 ## Scheduling polls
 
 There are two ways to run polls. Pick one.
 
-**Built-in scheduler (default).** It suits a home server, a VPS, or `npm run dev` on your laptop. The scheduler starts with the server (`src/instrumentation.ts`), ticks every minute, and polls once the interval set on /settings has passed (default 30 minutes). Changing the interval doesn't need a restart. In production:
+**Built-in scheduler (default).** It suits a home server, a VPS, or `npm run dev` on your laptop. The scheduler starts with the server (`src/instrumentation.ts`), ticks every minute, and polls once the interval set on /settings has passed (default 30 minutes). The 70mm check runs every 5 minutes on its own schedule. It makes no AMC requests unless some movie has 70mm alerts on. Changing the interval doesn't need a restart. In production:
 
 ```bash
 npm run build
@@ -75,7 +85,24 @@ curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://your-host/api/cron/
 
 It accepts GET or POST and returns the poll summary as JSON (`401` without the right secret). Vercel Cron sends the `Authorization: Bearer $CRON_SECRET` header for you. The endpoint polls every time it's called and ignores the interval on /settings, so your cron schedule sets the interval.
 
+If you use 70mm alerts, add a second job that runs every 5 minutes and calls the endpoint with `?only=70mm`. That runs just the 70mm check, not a full poll:
+
+```bash
+curl -X POST -H "Authorization: Bearer $CRON_SECRET" "https://your-host/api/cron/poll?only=70mm"
+```
+
 The database is a SQLite file, so the host needs a **persistent disk**. On serverless platforms with ephemeral filesystems (e.g. Vercel) the data won't survive between invocations. Point `DATABASE_URL` at a mounted volume or use a host with a disk.
+
+## Viewing on your phone (same WiFi)
+
+```bash
+npm run build
+npx next start -H 0.0.0.0 -p 3000
+```
+
+Find the laptop's IP with `ip -4 addr` and open `http://<laptop-ip>:3000` on the phone. Type the `http://`, or the browser may try HTTPS. Use the production server, not `npm run dev`: `next dev` blocks some requests from other devices unless `allowedDevOrigins` is set in `next.config.ts`. This uses the real `./data/app.db` and runs the scheduler.
+
+`npm run verify` and `verify:live` run `next dev`, which writes to the same `.next` folder and breaks a running `next start`. After running them, stop the server, run `npm run build` again and restart it.
 
 ## Environment variables
 
