@@ -69,12 +69,35 @@ export const showtimesSeen = sqliteTable(
     startsAt: text("starts_at").notNull(), // local wall-clock ISO
     format: text("format"),
     isSoldOut: integer("is_sold_out", { mode: "boolean" }).notNull().default(false),
+    /** Null for rows from before this was recorded (so the first value seen isn't logged as a change). */
+    isAlmostSoldOut: integer("is_almost_sold_out", { mode: "boolean" }),
     purchaseUrl: text("purchase_url"),
     firstSeenAt: createdAt(),
     /** Last poll that returned this showtime. Rows that stop appearing are treated as removed. */
     lastSeenAt: text("last_seen_at").notNull(),
   },
   (t) => [index("showtimes_movie_theatre_idx").on(t.movieId, t.theatreId, t.startsAt)],
+);
+
+/**
+ * Every change of a 70mm show's sold-out / almost-sold-out flag, as seen by the regular poll, for
+ * the 70mm availability board. Movie, theatre and start time are copied in so the log outlives
+ * the showtimes_seen row (which is dropped a day after the show).
+ */
+export const showtimeStatusChanges = sqliteTable(
+  "showtime_status_changes",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    showtimeId: integer("showtime_id").notNull(),
+    movieId: integer("movie_id").notNull(),
+    theatreId: integer("theatre_id").notNull(),
+    startsAt: text("starts_at").notNull(), // local wall-clock ISO
+    field: text("field").$type<"sold_out" | "almost_sold_out">().notNull(),
+    oldValue: integer("old_value", { mode: "boolean" }).notNull(),
+    newValue: integer("new_value", { mode: "boolean" }).notNull(),
+    seenAt: text("seen_at").notNull(),
+  },
+  (t) => [index("status_changes_movie_idx").on(t.movieId, t.seenAt)],
 );
 
 /**

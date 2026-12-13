@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { eq } from "drizzle-orm";
 import { createDb, type Db } from "../../db";
-import { alerts, deadlines, movies, settings, showtimesSeen, theatres, watchlist } from "../../db/schema";
+import { alerts, deadlines, movies, settings, showtimeStatusChanges, showtimesSeen, theatres, watchlist } from "../../db/schema";
 import { MockAmcClient, MOCK_THEATRES } from "../amc/mockClient";
 import type { AmcClient } from "../amc/client";
 import { runPoll } from "./runPoll";
@@ -135,6 +135,39 @@ describe("runPoll", () => {
     expect(a.kind).toBe("new_showtimes");
     expect(a.payload.title).toContain("Starfall @ AMC Riverside 16");
     expect(db.select().from(showtimesSeen).all().length).toBe(seeded + third.newShowtimes);
+  });
+
+  it("logs flips of a 70mm show's seat flags for the availability board", async () => {
+    favorite(RIVERSIDE);
+    await seedMovie(GLASS_MERIDIAN);
+    await seedMovie(STARFALL);
+    db.insert(watchlist).values([{ movieId: GLASS_MERIDIAN }, { movieId: STARFALL }]).run();
+    const changes = () => db.select().from(showtimeStatusChanges).all();
+
+    step = 1; // Glass Meridian's release day is posted; its 70mm show is almost sold out
+    await poll();
+    const [show] = db.select().from(showtimesSeen).where(eq(showtimesSeen.format, "70MM")).all();
+    expect(show).toMatchObject({ startsAt: "2026-11-18T14:15:00", isSoldOut: false, isAlmostSoldOut: true });
+    expect(changes()).toHaveLength(0); // first sighting is not a change
+
+    step = 2; // that show sells out; the newly posted 70mm days are open (first sighting, not logged)
+    const later = new Date(NOW.getTime() + 30 * 60_000);
+    await poll(later);
+    expect(changes().map(({ showtimeId, field, oldValue, newValue, seenAt }) => ({ showtimeId, field, oldValue, newValue, seenAt }))).toEqual([
+      { showtimeId: show.id, field: "sold_out", oldValue: false, newValue: true, seenAt: later.toISOString() },
+      { showtimeId: show.id, field: "almost_sold_out", oldValue: true, newValue: false, seenAt: later.toISOString() },
+    ]);
+    expect(db.select().from(showtimesSeen).where(eq(showtimesSeen.id, show.id)).get()).toMatchObject({ isSoldOut: true, isAlmostSoldOut: false });
+
+    await poll(later);
+    expect(changes()).toHaveLength(2);
+
+    // A row stored before the flag was recorded (null) takes the value without logging a change.
+    db.update(showtimesSeen).set({ isAlmostSoldOut: null }).run();
+    step = 1;
+    await poll(later);
+    expect(changes()).toHaveLength(3); // only sold_out true -> false
+    expect(changes()[2]).toMatchObject({ field: "sold_out", oldValue: true, newValue: false });
   });
 
   it("titles the first showtimes for a coming-soon movie as 'Tickets are up'", async () => {

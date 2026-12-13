@@ -16,6 +16,7 @@ export const dynamic = "force-dynamic";
 const NAV = [
   { href: "/", label: "Dashboard" },
   { href: "/movies", label: "Movies" },
+  { href: "/70mm", label: "70mm" },
   { href: "/theatres", label: "Theatres" },
   { href: "/settings", label: "Settings" },
 ];

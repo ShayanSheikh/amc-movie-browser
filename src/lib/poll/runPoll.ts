@@ -7,6 +7,7 @@ import {
   movies,
   pollCoverage,
   settings,
+  showtimeStatusChanges,
   showtimesSeen,
   theatres,
   watchlist,
@@ -14,7 +15,7 @@ import {
   type AlertPayload,
 } from "../../db/schema";
 import type { AmcClient } from "../amc/client";
-import { matchesFormat, type Showtime } from "../amc/types";
+import { is70mm, matchesFormat, type Showtime } from "../amc/types";
 import { dateRange, formatDay, formatInstant, formatTime, toLocalDate, toLocalIso } from "../dates";
 import { sendWebhook } from "../notify/webhook";
 import { deliverPending, type SendFn } from "./deliver";
@@ -38,6 +39,8 @@ export interface PollSummary {
 }
 
 const MAX_LINES = 15;
+/** Days after a show its seat-flag changes are kept. */
+const STATUS_LOG_DAYS = 60;
 /** An on-sale time older than this when first noticed (app was off, or watched long ago) is skipped silently. */
 const ON_SALE_ALERT_WINDOW_MS = 48 * 60 * 60_000;
 
@@ -135,15 +138,15 @@ export async function runPoll({ db, client, now = new Date(), send = sendWebhook
           .from(pollCoverage)
           .where(and(eq(pollCoverage.movieId, movieId), eq(pollCoverage.theatreId, theatreId)))
           .get();
-        const existingIds = new Set(
-          pairShows.length
+        const existing = new Map(
+          (pairShows.length
             ? tx
-                .select({ id: showtimesSeen.id })
+                .select({ id: showtimesSeen.id, isSoldOut: showtimesSeen.isSoldOut, isAlmostSoldOut: showtimesSeen.isAlmostSoldOut })
                 .from(showtimesSeen)
                 .where(inArray(showtimesSeen.id, pairShows.map((s) => s.id)))
                 .all()
-                .map((r) => r.id)
-            : [],
+            : []
+          ).map((r) => [r.id, r]),
         );
         const priorCount = covered
           ? tx
@@ -153,8 +156,22 @@ export async function runPoll({ db, client, now = new Date(), send = sendWebhook
               .get()!.n
           : 0;
 
-        const fresh = pairShows.filter((s) => !existingIds.has(s.id));
+        const fresh = pairShows.filter((s) => !existing.has(s.id));
         for (const s of pairShows) {
+          // 70mm availability board: log each flip of the seat flags (not the first sighting).
+          const prev = existing.get(s.id);
+          if (prev && is70mm(s.format)) {
+            const flips: ["sold_out" | "almost_sold_out", boolean | null, boolean][] = [
+              ["sold_out", prev.isSoldOut, s.isSoldOut],
+              ["almost_sold_out", prev.isAlmostSoldOut, s.isAlmostSoldOut],
+            ];
+            for (const [field, oldValue, newValue] of flips) {
+              if (oldValue === null || oldValue === newValue) continue;
+              tx.insert(showtimeStatusChanges)
+                .values({ showtimeId: s.id, movieId, theatreId, startsAt: s.startsAt, field, oldValue, newValue, seenAt: stamp })
+                .run();
+            }
+          }
           tx.insert(showtimesSeen)
             .values({
               id: s.id,
@@ -163,13 +180,14 @@ export async function runPoll({ db, client, now = new Date(), send = sendWebhook
               startsAt: s.startsAt,
               format: s.format,
               isSoldOut: s.isSoldOut,
+              isAlmostSoldOut: s.isAlmostSoldOut,
               purchaseUrl: s.purchaseUrl,
               firstSeenAt: stamp,
               lastSeenAt: stamp,
             })
             .onConflictDoUpdate({
               target: showtimesSeen.id,
-              set: { lastSeenAt: stamp, isSoldOut: s.isSoldOut, startsAt: s.startsAt, format: s.format },
+              set: { lastSeenAt: stamp, isSoldOut: s.isSoldOut, isAlmostSoldOut: s.isAlmostSoldOut, startsAt: s.startsAt, format: s.format },
             })
             .run();
         }
@@ -287,6 +305,9 @@ export async function runPoll({ db, client, now = new Date(), send = sendWebhook
   // Housekeeping: forget showtimes more than a day in the past.
   const yesterday = toLocalIso(new Date(now.getTime() - 86_400_000));
   db.delete(showtimesSeen).where(lt(showtimesSeen.startsAt, yesterday)).run();
+  // The board's change log is kept a while longer, to look back at when seats were released.
+  const logCutoff = toLocalIso(new Date(now.getTime() - STATUS_LOG_DAYS * 86_400_000));
+  db.delete(showtimeStatusChanges).where(lt(showtimeStatusChanges.startsAt, logCutoff)).run();
 
   db.update(settings)
     .set({

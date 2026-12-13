@@ -47,7 +47,7 @@ function scheduleClient(theatreId: number) {
   const post = (date: string, movieId: number, format: string | null, time = "19:00") =>
     schedule.set(date, [
       ...(schedule.get(date) ?? []),
-      { id: nextId++, movieId, movieName: null, theatreId, startsAt: `${date}T${time}:00`, format, isSoldOut: false, purchaseUrl: `https://www.amctheatres.com/showtimes/${nextId}` },
+      { id: nextId++, movieId, movieName: null, theatreId, startsAt: `${date}T${time}:00`, format, isSoldOut: false, isAlmostSoldOut: false, purchaseUrl: `https://www.amctheatres.com/showtimes/${nextId}` },
     ]);
   return { client, calls, post, fail: (e: Error | null) => (failWith = e) };
 }

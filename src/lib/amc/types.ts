@@ -54,6 +54,7 @@ export const ShowtimeSchema = z.looseObject({
   showDateTimeLocal: z.string(),
   showDateTimeUtc: z.string().optional(),
   isSoldOut: z.boolean().optional(),
+  isAlmostSoldOut: z.boolean().optional(),
   purchaseUrl: z.string().optional(),
   attributes: z
     .array(z.looseObject({ code: z.string().optional(), name: z.string().optional() }))
@@ -104,6 +105,7 @@ export interface Showtime {
   startsAt: string; // local ISO without offset
   format: string | null;
   isSoldOut: boolean;
+  isAlmostSoldOut: boolean;
   purchaseUrl: string | null;
 }
 
@@ -168,6 +170,7 @@ export function normalizeShowtime(s: AmcShowtime): Showtime {
     startsAt: s.showDateTimeLocal.slice(0, 19),
     format,
     isSoldOut: s.isSoldOut ?? false,
+    isAlmostSoldOut: s.isAlmostSoldOut ?? false,
     purchaseUrl: s.purchaseUrl ?? null,
   };
 }

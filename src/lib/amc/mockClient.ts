@@ -9,6 +9,8 @@ import { addDays, toLocalDate } from "../dates";
  *  - step 0: showtimes posted 3 days out
  *  - each step posts 4 more days
  *  - "Glass Meridian" (coming soon) gets showtimes only from step 1 on
+ *  - 70mm shows are "almost sold out" through step 1. From step 2 the release-day ones are sold
+ *    out and the rest open up, which gives the 70mm availability board some changes
  *  - "Paper Comets" (coming soon) is only ever programmed at AMC Harborview 8,
  *    which is the case for testing deadline-missed alerts
  * Movie release dates are relative to today, so the fixtures never go stale.
@@ -126,14 +128,17 @@ export class MockAmcClient implements AmcClient {
       const count = 2 + ((theatreIdx + movieIdx) % 3);
       for (let slot = 0; slot < count; slot++) {
         const time = SLOTS[(slot + movieIdx) % SLOTS.length];
+        const format = m.formats[slot % m.formats.length];
+        const soldOut = format === "70MM" && step >= 2 && date === addDays(today, m.releaseOffsetDays);
         out.push({
           id: (theatreIdx * 100 + movieIdx + 1) * 1_000_000 + epochDay(date) * 10 + slot,
           movieId: m.id,
           movieName: m.name,
           theatreId,
           startsAt: `${date}T${time}:00`,
-          format: m.formats[slot % m.formats.length],
-          isSoldOut: false,
+          format,
+          isSoldOut: soldOut,
+          isAlmostSoldOut: format === "70MM" && step < 2,
           purchaseUrl: null,
         });
       }

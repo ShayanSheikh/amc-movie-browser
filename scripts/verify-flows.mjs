@@ -373,6 +373,20 @@ async function mockFlows() {
   chips = await starfallChips();
   check("clearing the filter brings the other formats back", chips.includes("DOLBY") && !chips.includes("IMAX only"), chips.slice(0, 300));
   check("widening the filter adds no alerts", ((await alertFeed()).match(/Starfall/g)?.length ?? 0) === beforeAlerts);
+
+  section("70mm availability board");
+  // Mock: Glass Meridian's 70mm shows are almost sold out through step 1; at step 2 the release-day ones sell out.
+  let board = await page("/70mm");
+  let boardText = text(board);
+  check("board lists Glass Meridian's 70mm shows", boardText.includes("Glass Meridian") && boardText.includes("AMC Riverside 16") && !boardText.includes("Starfall"), boardText.slice(0, 500));
+  check("shows are marked almost sold out, no changes yet", board.includes('title="Almost sold out · as first seen') && boardText.includes("No changes seen yet"), boardText.slice(0, 500));
+  await submit("/settings", buttonForm("Advance"));
+  await submit("/", buttonForm("Check now"));
+  board = await page("/70mm");
+  boardText = text(board);
+  check("release-day show went sold out", boardText.includes("went sold out") && board.includes('title="Sold out · changed'), boardText.slice(0, 800));
+  check('"no longer almost sold out" logged', boardText.includes("no longer almost sold out"), boardText.slice(0, 800));
+  check("newly posted 70mm days show as open", board.includes('title="Open · as first seen'), boardText.slice(0, 800));
 }
 
 // ---------- run ----------
