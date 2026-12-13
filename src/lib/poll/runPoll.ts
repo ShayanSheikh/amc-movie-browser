@@ -169,7 +169,10 @@ export async function runPoll({ db, client, now = new Date(), send = sendWebhook
           if (!ok.has(d)) break; // keep a failed date "unseen" so it's recorded silently once it loads
           through = d;
         }
-        const fresh = pairShows.filter((s) => !existing.has(s.id) && prevThrough && s.startsAt.slice(0, 10) <= prevThrough);
+        const unseen = pairShows.filter((s) => !existing.has(s.id));
+        const inView = (s: Showtime) => !!prevThrough && s.startsAt.slice(0, 10) <= prevThrough;
+        // Exception: a movie's first shows here still raise "Tickets are up", but only the ones with seats left.
+        const fresh = unseen.filter((s) => inView(s) || (priorCount === 0 && !s.isSoldOut && !s.isAlmostSoldOut));
         const cleared: { show: Showtime; changeId: number }[] = [];
         for (const s of pairShows) {
           // 70mm availability board: log each flip of the seat flags (not the first sighting).

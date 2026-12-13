@@ -167,6 +167,30 @@ describe("runPoll", () => {
     expect(allAlerts().filter((x) => x.kind === "new_showtimes")).toHaveLength(1);
   });
 
+  it("says tickets are up when a movie's first shows slide into view, skipping almost sold out ones", async () => {
+    favorite(RIVERSIDE);
+    await seedMovie(GLASS_MERIDIAN); // opens day 7: IMAX, 70MM (almost sold out at step 1), standard
+    db.insert(watchlist).values({ movieId: GLASS_MERIDIAN }).run();
+    db.update(settings).set({ daysAhead: 7 }).run(); // days 0-6
+    step = 1;
+    const tomorrow = new Date(NOW.getTime() + 86_400_000);
+    const upAlerts = () => allAlerts().filter((x) => x.kind === "new_showtimes");
+
+    await poll();
+    expect(upAlerts()).toHaveLength(0);
+
+    await poll(tomorrow); // opening day slides in
+    const [a] = upAlerts();
+    expect(upAlerts()).toHaveLength(1);
+    expect(a.payload.title).toBe("Tickets are up: Glass Meridian @ AMC Riverside 16");
+    expect(a.payload.lines).toHaveLength(1);
+    expect(a.payload.lines[0]).toContain("(IMAX)");
+    expect(a.payload.lines[0]).not.toContain("70MM");
+
+    await poll(tomorrow);
+    expect(upAlerts()).toHaveLength(1);
+  });
+
   it("logs flips of a 70mm show's seat flags for the availability board", async () => {
     favorite(RIVERSIDE);
     await seedMovie(GLASS_MERIDIAN);
