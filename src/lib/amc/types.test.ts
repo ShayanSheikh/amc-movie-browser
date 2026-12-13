@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { is70mm, normalizeShowtime } from "./types";
+import { is70mm, normalizeMovie, normalizeShowtime } from "./types";
 
 const show = (codes: string[]) =>
   normalizeShowtime({
@@ -27,5 +27,20 @@ describe("normalizeShowtime format", () => {
     expect(is70mm("70MM")).toBe(true);
     expect(is70mm("IMAX")).toBe(false);
     expect(is70mm(null)).toBe(false);
+  });
+});
+
+describe("normalizeMovie on-sale time", () => {
+  const movie = (releaseDateUtc: string, onlineTicketAvailabilityDateUtc: string | null) =>
+    normalizeMovie({ id: 77032, name: "Dune: Part Three", releaseDateUtc, onlineTicketAvailabilityDateUtc });
+
+  it("drops AMC's placeholder (the release day) as unknown", () => {
+    expect(movie("2026-12-18T06:00:00Z", "2026-12-18T06:00:00Z").ticketsOnSaleAt).toBeNull();
+    expect(movie("2027-05-19T05:00:00Z", "2027-05-19T05:00:00Z").ticketsOnSaleAt).toBeNull();
+  });
+
+  it("keeps a real on-sale time", () => {
+    expect(movie("2026-12-18T06:00:00Z", "2026-11-20T15:00:00Z").ticketsOnSaleAt).toBe("2026-11-20T15:00:00Z");
+    expect(movie("2026-12-18T06:00:00Z", null).ticketsOnSaleAt).toBeNull();
   });
 });

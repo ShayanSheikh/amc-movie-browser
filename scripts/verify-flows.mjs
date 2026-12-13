@@ -190,8 +190,8 @@ async function liveFlows() {
   );
   check("A-List badges render", text(moviesHtml).includes("A-List"));
   const onSale = listed.filter((mv) => mv.ticketsOnSaleAt).length;
-  check("AMC sends on-sale dates", onSale > 0, `${onSale}/${listed.length} have it`);
-  console.log(`      (${listed.filter((mv) => mv.aListEligible === false).length} not A-List; ${onSale} with an on-sale date)`);
+  // AMC's on-sale time is normally just the release day, which the client drops as unknown (2026-12-12: all of them).
+  console.log(`      (${listed.filter((mv) => mv.aListEligible === false).length} not A-List; ${onSale} with a real on-sale date)`);
   // Watch the first few; at least one should be playing at a big Manhattan theatre.
   const picks = listed.slice(0, 5);
   for (const mv of picks) await submit("/movies", movieForm(mv.name));

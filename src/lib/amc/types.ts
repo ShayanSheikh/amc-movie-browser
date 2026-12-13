@@ -128,16 +128,20 @@ export function normalizeTheatre(t: AmcTheatre): Theatre {
 }
 
 export function normalizeMovie(m: AmcMovie): Movie {
+  const releaseDate = m.releaseDateUtc ? m.releaseDateUtc.slice(0, 10) : null;
+  // AMC fills onlineTicketAvailabilityDateUtc with the release day (midnight Eastern) when it has no
+  // real on-sale time: on 2026-12-12 all 295 listed movies had it, including ones on sale for weeks.
+  const onSale = m.onlineTicketAvailabilityDateUtc ?? null;
   return {
     id: m.id,
     name: m.name,
     slug: m.slug ?? null,
-    releaseDate: m.releaseDateUtc ? m.releaseDateUtc.slice(0, 10) : null,
+    releaseDate,
     posterUrl: m.media?.posterDynamic || m.media?.posterStandard || m.media?.posterLarge || null,
     runTime: m.runTime ?? null,
     rating: m.mpaaRating ?? null,
     aListEligible: m.availableForAList ?? null,
-    ticketsOnSaleAt: m.onlineTicketAvailabilityDateUtc ?? null,
+    ticketsOnSaleAt: onSale && onSale.slice(0, 10) !== releaseDate ? onSale : null,
   };
 }
 
