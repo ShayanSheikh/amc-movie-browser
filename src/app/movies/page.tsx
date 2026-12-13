@@ -1,7 +1,8 @@
 import { getAmcClient, type Movie, type MovieList } from "@/lib/amc";
 import { formatDay, toLocalDate, addDays } from "@/lib/dates";
 import { allDeadlines, favoriteTheatres, watchedMovies } from "@/lib/queries";
-import { addDeadline, check70mmNowAction, deleteDeadline, toggle70mmAlerts, toggleWatch, updateNotes } from "../actions";
+import { addDeadline, check70mmNowAction, deleteDeadline, setFormatFilter, toggle70mmAlerts, toggleWatch, updateNotes } from "../actions";
+import { FORMATS } from "@/lib/amc/types";
 import { getDb, getSettings } from "@/db";
 import { SEVENTY_MM_INTERVAL_MINUTES } from "@/lib/poll/service";
 import { SubmitButton } from "@/components/SubmitButton";
@@ -59,7 +60,7 @@ export default async function MoviesPage() {
         )}
         {watched.length === 0 && <p className="text-sm text-zinc-500">Nothing yet. Add movies below.</p>}
         <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
-          {watched.map(({ movie, notes, alert70mm }) => {
+          {watched.map(({ movie, notes, alert70mm, formatFilter }) => {
             const ds = deadlineRows.filter((d) => d.deadline.movieId === movie.id);
             return (
               <li key={movie.id} className="space-y-2 py-3">
@@ -81,6 +82,21 @@ export default async function MoviesPage() {
                     <WatchButton movie={movie} watching />
                   </div>
                 </div>
+                <form action={setFormatFilter} className="flex flex-wrap items-center gap-2 text-sm">
+                  <input type="hidden" name="movieId" value={movie.id} />
+                  <span className="text-zinc-500">Formats</span>
+                  <select name="formatFilter" defaultValue={formatFilter ?? ""} className="input">
+                    <option value="">All formats</option>
+                    {FORMATS.map((f) => (
+                      <option key={f} value={f}>
+                        {f} only
+                      </option>
+                    ))}
+                  </select>
+                  <SubmitButton variant="secondary" className="text-xs">
+                    Set
+                  </SubmitButton>
+                </form>
                 <form action={updateNotes} className="flex gap-2">
                   <input type="hidden" name="movieId" value={movie.id} />
                   <input name="notes" defaultValue={notes ?? ""} placeholder="Notes (e.g. 'IMAX 70mm only')" className="input flex-1 text-xs" />

@@ -97,6 +97,21 @@ describe("runPoll", () => {
     warn.mockRestore();
   });
 
+  it("keeps only showtimes in the movie's format filter", async () => {
+    favorite(RIVERSIDE);
+    await seedMovie(STARFALL); // mock formats: IMAX, none, DOLBY, none
+    db.insert(watchlist).values({ movieId: STARFALL, formatFilter: "IMAX" }).run();
+
+    await poll();
+    const formats = new Set(db.select().from(showtimesSeen).all().map((r) => r.format));
+    expect([...formats]).toEqual(["IMAX"]);
+
+    step = 1;
+    await poll();
+    const [a] = allAlerts().filter((x) => x.kind === "new_showtimes");
+    expect(a.payload.lines.every((l) => /^\*\*[^*]+\*\*: (\d+:\d+[ap]m \(IMAX\)(, )?)+$/.test(l))).toBe(true);
+  });
+
   it("seeds silently on first poll, then alerts only on new showtimes", async () => {
     favorite(RIVERSIDE);
     await seedMovie(STARFALL);

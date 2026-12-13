@@ -7,7 +7,7 @@ import type { Movie, Theatre } from "@/lib/amc";
 import { check70mmNow, pollNow } from "@/lib/poll/service";
 import { sendWebhook } from "@/lib/notify/webhook";
 
-const { theatres, movies, watchlist, deadlines, settings, alerts, seventyMmCoverage } = schema;
+const { theatres, movies, watchlist, deadlines, settings, alerts, seventyMmCoverage, pollCoverage } = schema;
 
 function refreshAll() {
   revalidatePath("/", "layout");
@@ -54,6 +54,19 @@ export async function toggle70mmAlerts(formData: FormData) {
   db.update(watchlist).set({ alert70mm: !row.alert70mm }).where(eq(watchlist.movieId, movieId)).run();
   // Turned on (again): the first check records the dates already posted without alerting.
   if (!row.alert70mm) db.delete(seventyMmCoverage).where(eq(seventyMmCoverage.movieId, movieId)).run();
+  refreshAll();
+}
+
+export async function setFormatFilter(formData: FormData) {
+  const movieId = Number(formData.get("movieId"));
+  const formatFilter = String(formData.get("formatFilter") ?? "") || null;
+  const db = getDb();
+  const row = db.select().from(watchlist).where(eq(watchlist.movieId, movieId)).get();
+  if (!row || row.formatFilter === formatFilter) return;
+  db.update(watchlist).set({ formatFilter }).where(eq(watchlist.movieId, movieId)).run();
+  // Re-seed silently, so showtimes that only now pass the filter don't arrive as "new" alerts.
+  db.delete(pollCoverage).where(eq(pollCoverage.movieId, movieId)).run();
+  db.delete(seventyMmCoverage).where(eq(seventyMmCoverage.movieId, movieId)).run();
   refreshAll();
 }
 

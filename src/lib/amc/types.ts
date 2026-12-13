@@ -110,6 +110,14 @@ export interface Showtime {
 /** Attribute codes that mark a premium format, in display priority order. */
 const FORMAT_HINTS = ["IMAX", "DOLBY", "PRIME", "70MM", "LASER", "3D", "REALD", "SCREENX", "4DX"];
 
+/** Formats `normalizeShowtime` can report, for the watchlist's format filter. */
+export const FORMATS = ["IMAX 70MM", "70MM", "IMAX", "DOLBY", "PRIME", "LASER", "3D", "REALD", "SCREENX", "4DX"];
+
+/** Whether a showtime passes a watchlist format filter (null lets everything through). */
+export function matchesFormat(format: string | null | undefined, filter: string | null | undefined): boolean {
+  return !filter || format === filter;
+}
+
 /** True for "70MM" and "IMAX 70MM" showtimes. */
 export function is70mm(format: string | null | undefined): boolean {
   return Boolean(format?.includes("70MM"));

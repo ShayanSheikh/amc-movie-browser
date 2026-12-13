@@ -55,7 +55,7 @@ export default function Dashboard() {
           </div>
         )}
 
-        {watched.map(({ movie, notes }) => {
+        {watched.map(({ movie, notes, formatFilter }) => {
           const movieShows = shows.filter((s) => s.movieId === movie.id);
           const movieDeadlines = deadlineRows.filter((d) => d.deadline.movieId === movie.id);
           return (
@@ -68,6 +68,7 @@ export default function Dashboard() {
                     .join(" · ")}
                 </span>
                 <MovieBadges movie={movie} />
+                {formatFilter && <span className="rounded bg-red-50 px-1.5 py-0.5 text-xs font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{formatFilter} only</span>}
               </div>
               {notes && <p className="mb-2 text-sm text-zinc-500 italic">{notes}</p>}
               {movieDeadlines.map(({ deadline: d, theatreName }) => (
@@ -95,7 +96,7 @@ export default function Dashboard() {
                         <p className="text-sm font-medium">
                           {t.name}
                           <span className="ml-2 font-normal text-zinc-500">
-                            {ts.length ? `${ts.length} showtimes${byDay.size > DAYS_SHOWN ? ` over ${byDay.size} days` : ""}` : "No showtimes posted"}
+                            {ts.length ? `${ts.length} showtimes${byDay.size > DAYS_SHOWN ? ` over ${byDay.size} days` : ""}` : `No ${formatFilter ? `${formatFilter} ` : ""}showtimes posted`}
                           </span>
                         </p>
                         {days.length > 0 && (

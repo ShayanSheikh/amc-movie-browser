@@ -10,7 +10,7 @@ export function favoriteTheatres() {
 
 export function watchedMovies() {
   return getDb()
-    .select({ movie: movies, notes: watchlist.notes, addedAt: watchlist.addedAt, alert70mm: watchlist.alert70mm })
+    .select({ movie: movies, notes: watchlist.notes, addedAt: watchlist.addedAt, alert70mm: watchlist.alert70mm, formatFilter: watchlist.formatFilter })
     .from(watchlist)
     .innerJoin(movies, eq(movies.id, watchlist.movieId))
     .orderBy(asc(movies.releaseDate), asc(movies.name))

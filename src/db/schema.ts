@@ -42,6 +42,8 @@ export const watchlist = sqliteTable("watchlist", {
   onSaleSeenAt: text("on_sale_seen_at"),
   /** Watch for new dates of 70mm shows (see src/lib/poll/run70mm.ts). */
   alert70mm: integer("alert_70mm", { mode: "boolean" }).notNull().default(false),
+  /** Only showtimes in this format count (dashboard, alerts, deadlines), e.g. "IMAX 70MM". Null: all. */
+  formatFilter: text("format_filter"),
 });
 
 /**

@@ -14,7 +14,7 @@ import {
 } from "../../db/schema";
 import type { AmcClient } from "../amc/client";
 import { AmcHttpError } from "../amc/httpClient";
-import { is70mm, type Showtime } from "../amc/types";
+import { is70mm, matchesFormat, type Showtime } from "../amc/types";
 import { addDays, formatDay, formatTime, toLocalDate } from "../dates";
 import { sendWebhook } from "../notify/webhook";
 import { deliverPending, type SendFn } from "./deliver";
@@ -72,12 +72,12 @@ export async function run70mm({ db, client, now = new Date(), send = sendWebhook
   };
 
   const targets = db
-    .select({ movie: movies })
+    .select({ movie: movies, formatFilter: watchlist.formatFilter })
     .from(watchlist)
     .innerJoin(movies, eq(movies.id, watchlist.movieId))
     .where(eq(watchlist.alert70mm, true))
     .all()
-    .map((r) => r.movie);
+    .map((r) => ({ ...r.movie, formatFilter: r.formatFilter }));
   const favorites = targets.length ? db.select().from(theatres).where(eq(theatres.isFavorite, true)).all() : [];
   summary.movies = targets.length;
   summary.theatres = favorites.length;
@@ -125,6 +125,7 @@ export async function run70mm({ db, client, now = new Date(), send = sendWebhook
       } else empties++;
       for (const s of shows) {
         if (!targetIds.has(s.movieId) || !is70mm(s.format)) continue;
+        if (!matchesFormat(s.format, targets.find((m) => m.id === s.movieId)!.formatFilter)) continue;
         const byDate = found.get(s.movieId) ?? new Map<string, Showtime[]>();
         byDate.set(date, [...(byDate.get(date) ?? []), s]);
         found.set(s.movieId, byDate);

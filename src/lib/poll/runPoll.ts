@@ -14,7 +14,7 @@ import {
   type AlertPayload,
 } from "../../db/schema";
 import type { AmcClient } from "../amc/client";
-import type { Showtime } from "../amc/types";
+import { matchesFormat, type Showtime } from "../amc/types";
 import { dateRange, formatDay, formatInstant, formatTime, toLocalDate, toLocalIso } from "../dates";
 import { sendWebhook } from "../notify/webhook";
 import { deliverPending, type SendFn } from "./deliver";
@@ -104,6 +104,8 @@ export async function runPoll({ db, client, now = new Date(), send = sendWebhook
   const dates = dateRange(today, cfg.daysAhead);
   const fetched = new Map<number, { okDates: string[]; shows: Showtime[]; complete: boolean }>();
   if (movieIds.length) {
+    // Movies without a watchlist row (deadline only) have no filter.
+    const filterOf = new Map(db.select().from(watchlist).all().map((w) => [w.movieId, w.formatFilter]));
     const watched = new Set(movieIds);
     for (const theatreId of theatreIds) {
       const entry = { okDates: [] as string[], shows: [] as Showtime[], complete: true };
@@ -111,7 +113,7 @@ export async function runPoll({ db, client, now = new Date(), send = sendWebhook
         summary.requests++;
         try {
           const shows = await client.getShowtimes(theatreId, date);
-          entry.shows.push(...shows.filter((s) => watched.has(s.movieId)));
+          entry.shows.push(...shows.filter((s) => watched.has(s.movieId) && matchesFormat(s.format, filterOf.get(s.movieId))));
           entry.okDates.push(date);
         } catch (err) {
           entry.complete = false;

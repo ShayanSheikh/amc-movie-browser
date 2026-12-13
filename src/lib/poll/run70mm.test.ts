@@ -123,6 +123,22 @@ describe("run70mm", () => {
     expect(dateAlerts().map((a) => a.payload.lines[1])).toEqual(["**Sun, Nov 22**: 9:30am (IMAX 70MM), 12:00pm (IMAX 70MM)"]);
   });
 
+  it("respects the movie's format filter (IMAX 70MM only skips plain 70MM)", async () => {
+    const { client, post } = scheduleClient(2116);
+    db.insert(theatres).values({ id: 2116, name: "AMC Lincoln Square 13", isFavorite: true }).run();
+    watch70mm(77032, "Dune: Part Three");
+    db.update(watchlist).set({ formatFilter: "IMAX 70MM" }).run();
+    for (let i = 0; i < 3; i++) post(addDays(TODAY, i), 77032, "IMAX 70MM");
+    await run70mm({ db, client, now: NOW, send });
+
+    post(addDays(TODAY, 3), 77032, "70MM");
+    await run70mm({ db, client, now: minutes(5), send });
+    expect(dateAlerts()).toHaveLength(0);
+    post(addDays(TODAY, 4), 77032, "IMAX 70MM");
+    await run70mm({ db, client, now: minutes(10), send });
+    expect(dateAlerts().map((a) => a.payload.title)).toEqual(["New 70mm dates: Dune: Part Three, Sun, Nov 15"]);
+  });
+
   it("the hourly sweep catches a 70mm run resuming on dates already posted", async () => {
     const { client, post } = scheduleClient(2116);
     db.insert(theatres).values({ id: 2116, name: "AMC Lincoln Square 13", isFavorite: true }).run();

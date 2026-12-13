@@ -1,0 +1,1 @@
+ALTER TABLE `watchlist` ADD `format_filter` text;

@@ -354,6 +354,25 @@ async function mockFlows() {
   await submit("/movies", (f) => "id" in f.fields && f.text.includes("Remove"));
   p = await pills();
   check("Remove deletes a deadline", p.met + p.waiting + p.missed === 1, JSON.stringify(p));
+
+  section("Format filter");
+  const starfallChips = async () => {
+    const t = text(await page("/"));
+    const i = t.indexOf("Starfall");
+    return t.slice(i, t.indexOf("Glass Meridian", i));
+  };
+  check("Starfall shows several formats", /IMAX/.test(await starfallChips()) && /DOLBY/.test(await starfallChips()));
+  const beforeAlerts = (await alertFeed()).match(/Starfall/g)?.length ?? 0;
+  await submit("/movies", (f) => f.fields.movieId === "71001" && f.text.includes("All formats"), { formatFilter: "IMAX" });
+  check("filter saved", (await page("/movies")).match(/<option[^>]*selected[^>]*value="IMAX"|<option value="IMAX" selected/) !== null || text(await page("/")).includes("IMAX only"));
+  await submit("/", buttonForm("Check now"));
+  let chips = await starfallChips();
+  check('dashboard shows "IMAX only" and only IMAX showtimes', chips.includes("IMAX only") && !chips.includes("DOLBY") && /\d+ showtimes/.test(chips), chips.slice(0, 300));
+  await submit("/movies", (f) => f.fields.movieId === "71001" && f.text.includes("All formats"), { formatFilter: "" });
+  await submit("/", buttonForm("Check now"));
+  chips = await starfallChips();
+  check("clearing the filter brings the other formats back", chips.includes("DOLBY") && !chips.includes("IMAX only"), chips.slice(0, 300));
+  check("widening the filter adds no alerts", ((await alertFeed()).match(/Starfall/g)?.length ?? 0) === beforeAlerts);
 }
 
 // ---------- run ----------
