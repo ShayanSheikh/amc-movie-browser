@@ -1,0 +1,1 @@
+ALTER TABLE `poll_coverage` ADD `covered_through` text;

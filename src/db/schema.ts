@@ -56,6 +56,11 @@ export const pollCoverage = sqliteTable(
     movieId: integer("movie_id").notNull(),
     theatreId: integer("theatre_id").notNull(),
     firstPolledAt: createdAt(),
+    /**
+     * Last date (YYYY-MM-DD) fetched for this pair. Shows on later dates aren't new when the window
+     * slides onto them (or daysAhead grows): they were only out of view, so they're recorded silently.
+     */
+    coveredThrough: text("covered_through"),
   },
   (t) => [primaryKey({ columns: [t.movieId, t.theatreId] })],
 );

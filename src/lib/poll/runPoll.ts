@@ -134,6 +134,7 @@ export async function runPoll({ db, client, now = new Date(), send = sendWebhook
   );
   db.transaction((tx) => {
     for (const [theatreId, { okDates, shows, complete }] of fetched) {
+      const ok = new Set(okDates);
       for (const movieId of movieIds) {
         const pairShows = shows.filter((s) => s.movieId === movieId);
         const covered = tx
@@ -159,7 +160,16 @@ export async function runPoll({ db, client, now = new Date(), send = sendWebhook
               .get()!.n
           : 0;
 
-        const fresh = pairShows.filter((s) => !existing.has(s.id));
+        // Dates past the last one fetched just slid into view: their shows were posted earlier, not just now.
+        // (No coveredThrough yet means the pair predates this column: treat the whole window as covered.)
+        const prevThrough = covered ? (covered.coveredThrough ?? dates[dates.length - 1]) : null;
+        let through = prevThrough;
+        for (const d of dates) {
+          if (through && d <= through) continue;
+          if (!ok.has(d)) break; // keep a failed date "unseen" so it's recorded silently once it loads
+          through = d;
+        }
+        const fresh = pairShows.filter((s) => !existing.has(s.id) && prevThrough && s.startsAt.slice(0, 10) <= prevThrough);
         const cleared: { show: Showtime; changeId: number }[] = [];
         for (const s of pairShows) {
           // 70mm availability board: log each flip of the seat flags (not the first sighting).
@@ -217,6 +227,12 @@ export async function runPoll({ db, client, now = new Date(), send = sendWebhook
           });
         }
 
+        if (covered && through !== covered.coveredThrough) {
+          tx.update(pollCoverage)
+            .set({ coveredThrough: through })
+            .where(and(eq(pollCoverage.movieId, movieId), eq(pollCoverage.theatreId, theatreId)))
+            .run();
+        }
         if (covered && fresh.length) {
           summary.newShowtimes += fresh.length;
           newAlerts.push({
@@ -233,7 +249,7 @@ export async function runPoll({ db, client, now = new Date(), send = sendWebhook
           });
         } else if (!covered && complete) {
           // First full poll of this pair: seed it silently.
-          tx.insert(pollCoverage).values({ movieId, theatreId, firstPolledAt: stamp }).onConflictDoNothing().run();
+          tx.insert(pollCoverage).values({ movieId, theatreId, firstPolledAt: stamp, coveredThrough: through }).onConflictDoNothing().run();
         }
       }
 

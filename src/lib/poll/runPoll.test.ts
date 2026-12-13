@@ -137,6 +137,36 @@ describe("runPoll", () => {
     expect(db.select().from(showtimesSeen).all().length).toBe(seeded + third.newShowtimes);
   });
 
+  it("doesn't alert on showtimes that only slid into the window", async () => {
+    favorite(RIVERSIDE);
+    await seedMovie(STARFALL);
+    db.insert(watchlist).values({ movieId: STARFALL }).run();
+    db.update(settings).set({ daysAhead: 3 }).run();
+    step = 1; // AMC has 8 days posted (mock dates stay anchored to NOW), the window sees 3
+    const tomorrow = new Date(NOW.getTime() + 86_400_000);
+    const newDate = addDays(toLocalDate(NOW), 3);
+    const stored = () => db.select().from(showtimesSeen).all();
+
+    await poll();
+    expect(allAlerts()).toHaveLength(0);
+
+    // Next day the window includes a date never fetched before.
+    const summary = await poll(tomorrow);
+    expect(summary.newShowtimes).toBe(0);
+    expect(allAlerts()).toHaveLength(0);
+    expect(stored().some((r) => r.startsAt.startsWith(newDate))).toBe(true);
+
+    // Raising daysAhead is the same: nothing new, just more in view.
+    db.update(settings).set({ daysAhead: 6 }).run();
+    await poll(tomorrow);
+    expect(allAlerts()).toHaveLength(0);
+
+    // A show that appears on a date already in view still alerts (forget one to simulate it).
+    db.delete(showtimesSeen).where(eq(showtimesSeen.id, stored().find((r) => r.startsAt.startsWith(newDate))!.id)).run();
+    await poll(tomorrow);
+    expect(allAlerts().filter((x) => x.kind === "new_showtimes")).toHaveLength(1);
+  });
+
   it("logs flips of a 70mm show's seat flags for the availability board", async () => {
     favorite(RIVERSIDE);
     await seedMovie(GLASS_MERIDIAN);
