@@ -386,7 +386,30 @@ async function mockFlows() {
   boardText = text(board);
   check("release-day show went sold out", boardText.includes("went sold out") && board.includes('title="Sold out · changed'), boardText.slice(0, 800));
   check('"no longer almost sold out" logged', boardText.includes("no longer almost sold out"), boardText.slice(0, 800));
-  check("newly posted 70mm days show as open", board.includes('title="Open · as first seen'), boardText.slice(0, 800));
+  check("newly posted 70mm days show as almost sold out", board.includes('title="Almost sold out · as first seen'), boardText.slice(0, 800));
+  check("no seats-opened alert for a sell-out", !(await alertFeed()).includes("Seats opened?"));
+
+  section("Seats opened (almost sold out cleared) alert");
+  // Mock step 3: the 70mm days posted at step 2 stop being almost sold out.
+  await submit("/movies", toggle70);
+  check("70mm alerts on for Glass Meridian", text(await page("/movies")).includes("70mm alerts on"));
+  const beforeSeats = received.length;
+  await submit("/settings", buttonForm("Advance"));
+  await submit("/", buttonForm("Check now"));
+  let seatFeed = await alertFeed();
+  check('"Seats opened? Glass Meridian" alert in-app', /Seats opened\? Glass Meridian: \d+ 70mm shows @ AMC Riverside 16/.test(seatFeed), seatFeed.slice(0, 500));
+  check("alert asks Real seats? per show", (seatFeed.match(/Real seats\? yes no/g) ?? []).length >= 2, seatFeed.slice(0, 500));
+  if (!realWebhook) check("seats-opened alert delivered to webhook", received.slice(beforeSeats).some((b) => b.kind === "almost_sold_out_cleared" && b.title.includes("Glass Meridian")), JSON.stringify(received.slice(beforeSeats)).slice(0, 300));
+  await submit("/", buttonForm("Check now"));
+  seatFeed = await alertFeed();
+  check("re-polling adds no seats-opened alert", (seatFeed.match(/Seats opened\? Glass Meridian: \d+ 70mm shows @ AMC Riverside 16/g) ?? []).length === 1, seatFeed.slice(0, 500));
+  await submit("/", buttonForm("Real seats?"), { realSeats: "yes" });
+  board = await page("/70mm");
+  boardText = text(board);
+  check("answer is recorded on the board", /\d+ shows alerted · real seats: 1 yes, 0 no, \d+ not answered/.test(boardText) && boardText.includes("alerted, real seats: yes"), boardText.slice(0, 1200));
+  await submit("/", buttonForm("Clear"));
+  check("Clear keeps the answers", text(await page("/70mm")).includes("real seats: 1 yes, 0 no"));
+  await submit("/movies", toggle70);
 }
 
 // ---------- run ----------

@@ -7,7 +7,7 @@ import type { Movie, Theatre } from "@/lib/amc";
 import { check70mmNow, pollNow } from "@/lib/poll/service";
 import { sendWebhook } from "@/lib/notify/webhook";
 
-const { theatres, movies, watchlist, deadlines, settings, alerts, seventyMmCoverage, pollCoverage } = schema;
+const { theatres, movies, watchlist, deadlines, settings, alerts, seventyMmCoverage, pollCoverage, showtimeStatusChanges } = schema;
 
 function refreshAll() {
   revalidatePath("/", "layout");
@@ -129,6 +129,20 @@ export async function setMockStep(formData: FormData) {
 
 export async function clearAlerts() {
   getDb().delete(alerts).run();
+  refreshAll();
+}
+
+/** "Real seats? yes / no" on a seats-opened alert: what the seat map showed for that show. Same answer again clears it. */
+export async function setRealSeats(formData: FormData) {
+  const changeId = Number(formData.get("changeId"));
+  const answer = String(formData.get("realSeats")) === "yes";
+  const db = getDb();
+  const row = db.select().from(showtimeStatusChanges).where(eq(showtimeStatusChanges.id, changeId)).get();
+  if (!row?.alertId) return;
+  db.update(showtimeStatusChanges)
+    .set({ realSeats: row.realSeats === answer ? null : answer })
+    .where(eq(showtimeStatusChanges.id, changeId))
+    .run();
   refreshAll();
 }
 

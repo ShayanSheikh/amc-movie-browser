@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, like } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, like } from "drizzle-orm";
 import { getDb, schema } from "../db";
 import { toLocalIso } from "./dates";
 
@@ -70,4 +70,29 @@ export function statusChanges(movieIds: number[], limit = 200) {
     .orderBy(desc(showtimeStatusChanges.id))
     .limit(limit)
     .all();
+}
+
+/** "Real seats?" answers by status-change id, for the seats-opened alerts in the feed. */
+export function realSeatAnswers(changeIds: number[]) {
+  if (!changeIds.length) return new Map<number, boolean | null>();
+  const rows = getDb()
+    .select({ id: showtimeStatusChanges.id, realSeats: showtimeStatusChanges.realSeats })
+    .from(showtimeStatusChanges)
+    .where(inArray(showtimeStatusChanges.id, changeIds))
+    .all();
+  return new Map(rows.map((r) => [r.id, r.realSeats]));
+}
+
+/** Tally of every seats-opened alert's answer so far (kept with the change log, so Clear doesn't lose it). */
+export function realSeatTally() {
+  const rows = getDb()
+    .select({ realSeats: showtimeStatusChanges.realSeats })
+    .from(showtimeStatusChanges)
+    .where(isNotNull(showtimeStatusChanges.alertId))
+    .all();
+  return {
+    alerted: rows.length,
+    yes: rows.filter((r) => r.realSeats === true).length,
+    no: rows.filter((r) => r.realSeats === false).length,
+  };
 }

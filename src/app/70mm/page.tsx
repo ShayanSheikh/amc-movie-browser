@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getDb, getSettings } from "@/db";
 import { formatDay, formatShowtime, formatTime } from "@/lib/dates";
-import { statusChanges, upcoming70mmShowtimes } from "@/lib/queries";
+import { realSeatTally, statusChanges, upcoming70mmShowtimes } from "@/lib/queries";
 
 type Status = "open" | "almost" | "sold" | "unknown";
 
@@ -30,6 +30,7 @@ export default function SeventyMmBoard() {
   const rows = upcoming70mmShowtimes();
   const movieIds = [...new Set(rows.map((r) => r.show.movieId))];
   const changes = statusChanges(movieIds);
+  const tally = realSeatTally();
   const lastChange = new Map<number, string>();
   for (const { change } of changes) if (!lastChange.has(change.showtimeId)) lastChange.set(change.showtimeId, change.seenAt);
 
@@ -61,6 +62,18 @@ export default function SeventyMmBoard() {
             </span>
           ))}
         </div>
+      </div>
+
+      <div className="card text-sm">
+        <p className="font-medium">&quot;Seats opened?&quot; alerts</p>
+        <p className="mt-1 text-zinc-600 dark:text-zinc-400">
+          With &quot;70mm alerts&quot; on for a movie, a 70mm show that stops being almost sold out (without selling out) sends an alert.
+          That might be a real block of seats or just one wheelchair seat, so answer &quot;Real seats?&quot; on each alert in the feed
+          after looking at the seat map. If it&apos;s mostly &quot;no&quot; after about 10, the alert is noise.
+        </p>
+        <p className="mt-2">
+          {`${tally.alerted} show${tally.alerted === 1 ? "" : "s"} alerted · real seats: ${tally.yes} yes, ${tally.no} no, ${tally.alerted - tally.yes - tally.no} not answered`}
+        </p>
       </div>
 
       {board.size === 0 && (
@@ -119,6 +132,12 @@ export default function SeventyMmBoard() {
                     <li key={c.id}>
                       <span className="text-zinc-400">{when(c.seenAt)}</span> · {formatShowtime(c.startsAt)}
                       {m.theatres.size > 1 && theatreName ? ` @ ${theatreName}` : ""}: {CHANGE_TEXT[c.field][`${c.newValue}`]}
+                      {c.alertId && (
+                        <span className="text-zinc-400">
+                          {" "}
+                          · alerted, real seats: {c.realSeats === null ? "not answered" : c.realSeats ? "yes" : "no"}
+                        </span>
+                      )}
                     </li>
                   ))}
                   {log.length > 50 && <li>…and {log.length - 50} earlier</li>}

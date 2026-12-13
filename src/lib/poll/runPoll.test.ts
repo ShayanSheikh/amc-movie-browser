@@ -150,7 +150,7 @@ describe("runPoll", () => {
     expect(show).toMatchObject({ startsAt: "2026-11-18T14:15:00", isSoldOut: false, isAlmostSoldOut: true });
     expect(changes()).toHaveLength(0); // first sighting is not a change
 
-    step = 2; // that show sells out; the newly posted 70mm days are open (first sighting, not logged)
+    step = 2; // that show sells out; the newly posted 70mm days are almost sold out (first sighting, not logged)
     const later = new Date(NOW.getTime() + 30 * 60_000);
     await poll(later);
     expect(changes().map(({ showtimeId, field, oldValue, newValue, seenAt }) => ({ showtimeId, field, oldValue, newValue, seenAt }))).toEqual([
@@ -168,6 +168,74 @@ describe("runPoll", () => {
     await poll(later);
     expect(changes()).toHaveLength(3); // only sold_out true -> false
     expect(changes()[2]).toMatchObject({ field: "sold_out", oldValue: true, newValue: false });
+  });
+
+  describe("seats opened (almost sold out cleared)", () => {
+    const seatAlerts = () => allAlerts().filter((a) => a.kind === "almost_sold_out_cleared");
+    const cleared = () => db.select().from(showtimeStatusChanges).where(eq(showtimeStatusChanges.field, "almost_sold_out")).all();
+
+    // Mock: Glass Meridian's one 70mm show a day is almost sold out; at step 2 the release-day one (Nov 18)
+    // sells out and Nov 19-22 get posted (still almost sold out); at step 3 those open up.
+    async function setup(alert70mm = true) {
+      favorite(RIVERSIDE);
+      await seedMovie(GLASS_MERIDIAN);
+      db.insert(watchlist).values({ movieId: GLASS_MERIDIAN, alert70mm }).run();
+      db.update(settings).set({ webhookUrl: "https://example.com/hook" }).run();
+      step = 1;
+      await poll();
+      step = 2;
+      await poll();
+    }
+
+    it("alerts once per pair when 70mm shows stop being almost sold out, not for a sell-out", async () => {
+      await setup();
+      expect(seatAlerts()).toHaveLength(0); // the release-day show sold out: no alert
+
+      step = 3;
+      await poll();
+      const [a] = seatAlerts();
+      expect(seatAlerts()).toHaveLength(1);
+      expect(a.payload.title).toBe("Seats opened? Glass Meridian: 4 70mm shows @ AMC Riverside 16");
+      expect(a.payload.seatChecks!.map((c) => c.label)).toEqual([
+        "Thu, Nov 19, 2:15 PM (70MM)",
+        "Fri, Nov 20, 2:15 PM (70MM)",
+        "Sat, Nov 21, 2:15 PM (70MM)",
+        "Sun, Nov 22, 2:15 PM (70MM)",
+      ]);
+      expect(send).toHaveBeenCalledWith(expect.anything(), "almost_sold_out_cleared", expect.anything());
+      const alerted = cleared().filter((c) => c.alertId === a.id);
+      expect(alerted.map((c) => c.id).sort()).toEqual(a.payload.seatChecks!.map((c) => c.changeId).sort());
+      expect(cleared().find((c) => c.startsAt.startsWith("2026-11-18"))!.alertId).toBeNull(); // the sell-out
+
+      await poll();
+      expect(seatAlerts()).toHaveLength(1);
+
+      // Seen almost sold out again, then cleared again: alerts again, for that show only.
+      const nov20 = db.select().from(showtimesSeen).where(eq(showtimesSeen.startsAt, "2026-11-20T14:15:00")).get()!;
+      db.update(showtimesSeen).set({ isAlmostSoldOut: true }).where(eq(showtimesSeen.id, nov20.id)).run();
+      await poll();
+      expect(seatAlerts()).toHaveLength(2);
+      expect(seatAlerts()[1].payload.title).toBe("Seats opened? Glass Meridian, Fri, Nov 20, 2:15 PM (70MM) @ AMC Riverside 16");
+    });
+
+    it("skips shows that have started", async () => {
+      await setup();
+      step = 3;
+      await poll(new Date(2026, 10, 19, 23, 0)); // Nov 19's 2:15 PM show has started
+      expect(seatAlerts()[0].payload.seatChecks!.map((c) => c.label)).toEqual([
+        "Fri, Nov 20, 2:15 PM (70MM)",
+        "Sat, Nov 21, 2:15 PM (70MM)",
+        "Sun, Nov 22, 2:15 PM (70MM)",
+      ]);
+    });
+
+    it("needs 70mm alerts on for the movie (the board still logs the change)", async () => {
+      await setup(false);
+      step = 3;
+      await poll();
+      expect(seatAlerts()).toHaveLength(0);
+      expect(cleared().filter((c) => !c.newValue)).toHaveLength(5);
+    });
   });
 
   it("titles the first showtimes for a coming-soon movie as 'Tickets are up'", async () => {

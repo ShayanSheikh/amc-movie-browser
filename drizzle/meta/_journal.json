@@ -43,6 +43,13 @@
       "when": 1797133056653,
       "tag": "0005_70mm_status_board",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797134719368,
+      "tag": "0006_seat_alert_feedback",
+      "breakpoints": true
     }
   ]
 }

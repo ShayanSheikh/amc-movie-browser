@@ -16,7 +16,7 @@ import {
 } from "../../db/schema";
 import type { AmcClient } from "../amc/client";
 import { is70mm, matchesFormat, type Showtime } from "../amc/types";
-import { dateRange, formatDay, formatInstant, formatTime, toLocalDate, toLocalIso } from "../dates";
+import { dateRange, formatDay, formatInstant, formatShowtime, formatTime, toLocalDate, toLocalIso } from "../dates";
 import { sendWebhook } from "../notify/webhook";
 import { deliverPending, type SendFn } from "./deliver";
 import { serialized } from "./exclusive";
@@ -128,7 +128,10 @@ export async function runPoll({ db, client, now = new Date(), send = sendWebhook
   }
 
   // 3. Diff against the snapshot and write new showtimes.
-  const newAlerts: { kind: AlertKind; payload: AlertPayload }[] = [];
+  const newAlerts: { kind: AlertKind; payload: AlertPayload; changeIds?: number[] }[] = [];
+  const seatAlertMovies = new Set(
+    db.select({ id: watchlist.movieId }).from(watchlist).where(eq(watchlist.alert70mm, true)).all().map((w) => w.id),
+  );
   db.transaction((tx) => {
     for (const [theatreId, { okDates, shows, complete }] of fetched) {
       for (const movieId of movieIds) {
@@ -157,6 +160,7 @@ export async function runPoll({ db, client, now = new Date(), send = sendWebhook
           : 0;
 
         const fresh = pairShows.filter((s) => !existing.has(s.id));
+        const cleared: { show: Showtime; changeId: number }[] = [];
         for (const s of pairShows) {
           // 70mm availability board: log each flip of the seat flags (not the first sighting).
           const prev = existing.get(s.id);
@@ -167,9 +171,16 @@ export async function runPoll({ db, client, now = new Date(), send = sendWebhook
             ];
             for (const [field, oldValue, newValue] of flips) {
               if (oldValue === null || oldValue === newValue) continue;
-              tx.insert(showtimeStatusChanges)
+              const { id: changeId } = tx
+                .insert(showtimeStatusChanges)
                 .values({ showtimeId: s.id, movieId, theatreId, startsAt: s.startsAt, field, oldValue, newValue, seenAt: stamp })
-                .run();
+                .returning({ id: showtimeStatusChanges.id })
+                .get();
+              // "Seats opened": almost sold out cleared, not because it sold out, on a show still to come.
+              // The next alert for this show needs it to be seen almost sold out again first.
+              if (field === "almost_sold_out" && !newValue && !s.isSoldOut && s.startsAt > nowLocal && seatAlertMovies.has(movieId)) {
+                cleared.push({ show: s, changeId });
+              }
             }
           }
           tx.insert(showtimesSeen)
@@ -190,6 +201,20 @@ export async function runPoll({ db, client, now = new Date(), send = sendWebhook
               set: { lastSeenAt: stamp, isSoldOut: s.isSoldOut, isAlmostSoldOut: s.isAlmostSoldOut, startsAt: s.startsAt, format: s.format },
             })
             .run();
+        }
+
+        if (cleared.length) {
+          newAlerts.push({
+            kind: "almost_sold_out_cleared",
+            payload: seatsOpenedAlert(
+              movieById.get(movieId)?.name ?? `Movie ${movieId}`,
+              theatreById.get(theatreId)?.name ?? `Theatre ${theatreId}`,
+              cleared,
+              movieId,
+              theatreId,
+            ),
+            changeIds: cleared.map((c) => c.changeId),
+          });
         }
 
         if (covered && fresh.length) {
@@ -292,7 +317,8 @@ export async function runPoll({ db, client, now = new Date(), send = sendWebhook
     }
 
     for (const a of newAlerts) {
-      tx.insert(alerts).values({ kind: a.kind, payload: a.payload, createdAt: stamp }).run();
+      const { id } = tx.insert(alerts).values({ kind: a.kind, payload: a.payload, createdAt: stamp }).returning({ id: alerts.id }).get();
+      if (a.changeIds) tx.update(showtimeStatusChanges).set({ alertId: id }).where(inArray(showtimeStatusChanges.id, a.changeIds)).run();
     }
     summary.alertsCreated = newAlerts.length;
   });
@@ -350,6 +376,34 @@ function showtimeAlert(
     url: shows.find((s) => s.purchaseUrl)?.purchaseUrl ?? (slug ? `https://www.amctheatres.com/movies/${slug}` : undefined),
     movieId,
     theatreId,
+  };
+}
+
+function seatsOpenedAlert(
+  movie: string,
+  theatre: string,
+  cleared: { show: Showtime; changeId: number }[],
+  movieId: number,
+  theatreId: number,
+): AlertPayload {
+  const sorted = [...cleared].sort((a, b) => a.show.startsAt.localeCompare(b.show.startsAt));
+  const label = (s: Showtime) => `${formatShowtime(s.startsAt)}${s.format ? ` (${s.format})` : ""}`;
+  const shows = sorted.slice(0, MAX_LINES);
+  const extra = sorted.length - shows.length;
+  return {
+    title:
+      sorted.length === 1
+        ? `Seats opened? ${movie}, ${label(sorted[0].show)} @ ${theatre}`
+        : `Seats opened? ${movie}: ${sorted.length} 70mm shows @ ${theatre}`,
+    lines: [
+      ...shows.map(({ show: s }) => (s.purchaseUrl ? `[${label(s)}](${s.purchaseUrl})` : label(s))),
+      ...(extra > 0 ? [`…and ${extra} more`] : []),
+      "No longer marked almost sold out. Check the seat map: it may be a real block of seats, or just a wheelchair seat.",
+    ],
+    url: sorted.find((c) => c.show.purchaseUrl)?.show.purchaseUrl ?? undefined,
+    movieId,
+    theatreId,
+    seatChecks: sorted.map(({ show: s, changeId }) => ({ changeId, label: label(s), url: s.purchaseUrl })),
   };
 }
 

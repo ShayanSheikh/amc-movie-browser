@@ -9,8 +9,9 @@ import { addDays, toLocalDate } from "../dates";
  *  - step 0: showtimes posted 3 days out
  *  - each step posts 4 more days
  *  - "Glass Meridian" (coming soon) gets showtimes only from step 1 on
- *  - 70mm shows are "almost sold out" through step 1. From step 2 the release-day ones are sold
- *    out and the rest open up, which gives the 70mm availability board some changes
+ *  - 70mm shows are "almost sold out" until they change: from step 2 the release-day ones are
+ *    sold out, and from step 3 the rest open up. That gives the 70mm availability board some
+ *    changes, and step 2 -> 3 fires "almost sold out" cleared alerts
  *  - "Paper Comets" (coming soon) is only ever programmed at AMC Harborview 8,
  *    which is the case for testing deadline-missed alerts
  * Movie release dates are relative to today, so the fixtures never go stale.
@@ -138,7 +139,7 @@ export class MockAmcClient implements AmcClient {
           startsAt: `${date}T${time}:00`,
           format,
           isSoldOut: soldOut,
-          isAlmostSoldOut: format === "70MM" && step < 2,
+          isAlmostSoldOut: format === "70MM" && !soldOut && step < 3,
           purchaseUrl: null,
         });
       }

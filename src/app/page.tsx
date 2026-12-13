@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { getDb, getSettings } from "@/db";
 import { formatDay, formatTime } from "@/lib/dates";
-import { allDeadlines, favoriteTheatres, recentAlerts, upcomingShowtimes, watchedMovies } from "@/lib/queries";
-import { clearAlerts, pollNowAction } from "./actions";
+import { allDeadlines, favoriteTheatres, realSeatAnswers, recentAlerts, upcomingShowtimes, watchedMovies } from "@/lib/queries";
+import { clearAlerts, pollNowAction, setRealSeats } from "./actions";
 import { SubmitButton } from "@/components/SubmitButton";
 import { StatusPill } from "@/components/StatusPill";
 import { MovieBadges } from "@/components/MovieBadges";
@@ -19,6 +19,7 @@ export default function Dashboard() {
   );
   const deadlineRows = allDeadlines();
   const feed = recentAlerts();
+  const answers = realSeatAnswers(feed.flatMap((a) => a.payload.seatChecks?.map((c) => c.changeId) ?? []));
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
@@ -151,12 +152,52 @@ export default function Dashboard() {
         {feed.map((a) => (
           <div key={a.id} className="card p-3 text-sm">
             <p className="font-medium">{a.payload.title}</p>
-            <ul className="mt-1 space-y-0.5 text-xs text-zinc-600 dark:text-zinc-400">
-              {a.payload.lines.slice(0, 6).map((l, i) => (
-                <li key={i}>{l.replace(/\*\*/g, "")}</li>
-              ))}
-              {a.payload.lines.length > 6 && <li>…</li>}
-            </ul>
+            {a.payload.seatChecks ? (
+              <>
+                <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+                  No longer marked almost sold out. Did the seat map show real seats (not just a wheelchair seat)?
+                </p>
+                <ul className="mt-1 space-y-1 text-xs">
+                  {a.payload.seatChecks.map((c) => {
+                    const answer = answers.get(c.changeId);
+                    return (
+                      <li key={c.changeId} className="flex flex-wrap items-center gap-1.5">
+                        {c.url ? (
+                          <a href={c.url} target="_blank" rel="noreferrer" className="underline">
+                            {c.label}
+                          </a>
+                        ) : (
+                          <span>{c.label}</span>
+                        )}
+                        {answers.has(c.changeId) && (
+                          <form action={setRealSeats} className="ml-auto flex items-center gap-1">
+                            <input type="hidden" name="changeId" value={c.changeId} />
+                            <span className="text-zinc-500">Real seats?</span>
+                            {(["yes", "no"] as const).map((v) => (
+                              <button
+                                key={v}
+                                name="realSeats"
+                                value={v}
+                                className={`rounded border px-1.5 py-0.5 ${answer === (v === "yes") ? "border-zinc-800 bg-zinc-800 text-white dark:border-zinc-200 dark:bg-zinc-200 dark:text-zinc-900" : "border-zinc-300 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"}`}
+                              >
+                                {v}
+                              </button>
+                            ))}
+                          </form>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            ) : (
+              <ul className="mt-1 space-y-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+                {a.payload.lines.slice(0, 6).map((l, i) => (
+                  <li key={i}>{l.replace(/\*\*/g, "")}</li>
+                ))}
+                {a.payload.lines.length > 6 && <li>…</li>}
+              </ul>
+            )}
             <p className="mt-2 text-[11px] text-zinc-400">
               {new Date(a.createdAt).toLocaleString()}
               {a.deliveredAt ? " · sent" : a.deliveryError ? ` · send failed: ${a.deliveryError}` : ""}

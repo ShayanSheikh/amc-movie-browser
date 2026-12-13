@@ -96,6 +96,10 @@ export const showtimeStatusChanges = sqliteTable(
     oldValue: integer("old_value", { mode: "boolean" }).notNull(),
     newValue: integer("new_value", { mode: "boolean" }).notNull(),
     seenAt: text("seen_at").notNull(),
+    /** Set on an almost_sold_out true -> false change that raised a "seats opened" alert. */
+    alertId: integer("alert_id"),
+    /** What the seat map showed for that alert: real seats (true) or e.g. one wheelchair seat (false). */
+    realSeats: integer("real_seats", { mode: "boolean" }),
   },
   (t) => [index("status_changes_movie_idx").on(t.movieId, t.seenAt)],
 );
@@ -148,7 +152,14 @@ export const deadlines = sqliteTable("deadlines", {
   createdAt: createdAt(),
 });
 
-export type AlertKind = "new_showtimes" | "new_70mm_dates" | "tickets_on_sale" | "deadline_met" | "deadline_missed" | "test";
+export type AlertKind =
+  | "new_showtimes"
+  | "new_70mm_dates"
+  | "almost_sold_out_cleared"
+  | "tickets_on_sale"
+  | "deadline_met"
+  | "deadline_missed"
+  | "test";
 
 export interface AlertPayload {
   title: string;
@@ -156,6 +167,8 @@ export interface AlertPayload {
   url?: string;
   movieId?: number;
   theatreId?: number;
+  /** almost_sold_out_cleared: one entry per show, for the "Real seats?" buttons in the feed. */
+  seatChecks?: { changeId: number; label: string; url: string | null }[];
 }
 
 export const alerts = sqliteTable("alerts", {

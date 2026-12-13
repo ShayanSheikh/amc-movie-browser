@@ -41,6 +41,8 @@ If `AMC_API_KEY` is exported in your shell but you want mock data anyway, set `A
 
 **70mm alerts.** Turn on "70mm alerts" for a movie and the app checks your starred theatres every 5 minutes for 70mm showtimes on dates that had none, then sends a `new_70mm_dates` alert listing the new dates and times with a buy link. Each check fetches the day or two past the furthest date each theatre has posted (2 requests per theatre). Once an hour, and right after a movie is switched on or a theatre is starred, it sweeps every posted date to catch shows added to dates already on sale. The first sweep for a movie/theatre pair is silent. If AMC returns `429`, the check backs off for 10, 20, 40, then 60 minutes. You need a starred 70mm theatre (e.g. AMC Lincoln Square 13) for this to find anything.
 
+**Seats opened? alerts.** With "70mm alerts" on, the regular poll also sends an `almost_sold_out_cleared` alert when a 70mm show stops being marked almost sold out without selling out (one alert per movie/theatre per poll, listing the shows). Nothing fires on a show's first sighting or after it starts, and a show alerts again only after it's been seen almost sold out again. AMC's flag can't tell a block of seats from one wheelchair seat, so each show in the feed has "Real seats? yes / no" buttons. The answers are kept with the change log on **/70mm** (Clear doesn't remove them), which shows the tally.
+
 ## Going live
 
 1. Get an AMC vendor API key and set `AMC_API_KEY` in `.env.local`.
@@ -64,7 +66,7 @@ Paste a webhook URL on /settings and use **Send test** to check it. The format i
 | `https://hooks.slack.com/...` | Slack header + section blocks |
 | anything else | generic JSON: `{ kind, title, text, lines, url?, movieId?, theatreId? }` |
 
-Alert types: `new_showtimes`, `tickets_on_sale`, `new_70mm_dates`, `deadline_met`, `deadline_missed`, `test`. Every alert also stays in the in-app feed. If a delivery fails, it's retried on each poll for 24 hours, then dropped (it stays in the feed).
+Alert types: `new_showtimes`, `tickets_on_sale`, `new_70mm_dates`, `almost_sold_out_cleared`, `deadline_met`, `deadline_missed`, `test`. Every alert also stays in the in-app feed. If a delivery fails, it's retried on each poll for 24 hours, then dropped (it stays in the feed).
 
 ## Scheduling polls
 
