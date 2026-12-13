@@ -110,6 +110,11 @@ export interface Showtime {
 /** Attribute codes that mark a premium format, in display priority order. */
 const FORMAT_HINTS = ["IMAX", "DOLBY", "PRIME", "70MM", "LASER", "3D", "REALD", "SCREENX", "4DX"];
 
+/** True for "70MM" and "IMAX 70MM" showtimes. */
+export function is70mm(format: string | null | undefined): boolean {
+  return Boolean(format?.includes("70MM"));
+}
+
 export function normalizeTheatre(t: AmcTheatre): Theatre {
   return {
     id: t.id,
@@ -140,7 +145,9 @@ export function normalizeShowtime(s: AmcShowtime): Showtime {
   const names = (s.attributes ?? [])
     .map((a) => (a.code || a.name || "").toUpperCase())
     .filter(Boolean);
-  const format = FORMAT_HINTS.find((hint) => names.some((n) => n.includes(hint))) ?? null;
+  // 70mm wins over IMAX: an IMAX 70mm show carries both "IMAX" and "IMAX70MM" (or "70MM").
+  const has = (hint: string) => names.some((n) => n.includes(hint));
+  const format = has("70MM") ? (has("IMAX") ? "IMAX 70MM" : "70MM") : (FORMAT_HINTS.find(has) ?? null);
   return {
     id: s.id,
     movieId: s.movieId,

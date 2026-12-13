@@ -1,17 +1,28 @@
 import cron from "node-cron";
-import { pollIsDue, pollNow } from "./service";
+import { check70mmIsDue, check70mmNow, pollIsDue, pollNow } from "./service";
 
 const g = globalThis as unknown as { __amcScheduler?: boolean };
 
 /**
  * In-process scheduler for local/home-server use. Ticks every minute and polls once the
- * interval set on /settings has passed, so changing the interval needs no restart.
+ * interval set on /settings has passed, so changing the interval needs no restart. The 70mm
+ * check runs every 5 minutes.
  * Set DISABLE_SCHEDULER=1 when hosting somewhere that calls /api/cron/poll instead.
  */
 export function startScheduler() {
   if (g.__amcScheduler || process.env.DISABLE_SCHEDULER === "1") return;
   g.__amcScheduler = true;
   cron.schedule("* * * * *", async () => {
+    try {
+      if (check70mmIsDue()) {
+        const s = await check70mmNow();
+        if (s.alertsCreated || s.errors.length) {
+          console.log(`[70mm] ${s.requests} requests, ${s.newDates} new dates, ${s.alertsCreated} alerts, ${s.errors.length} errors`);
+        }
+      }
+    } catch (err) {
+      console.error("[70mm] failed:", err);
+    }
     try {
       if (!pollIsDue()) return;
       const s = await pollNow();

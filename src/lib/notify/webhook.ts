@@ -10,6 +10,7 @@ export function detectFlavor(url: string): WebhookFlavor {
 
 const COLORS: Record<AlertKind, number> = {
   new_showtimes: 0x2ecc71,
+  new_70mm_dates: 0x9b59b6,
   tickets_on_sale: 0xf1c40f,
   deadline_met: 0x3498db,
   deadline_missed: 0xe74c3c,
@@ -18,6 +19,7 @@ const COLORS: Record<AlertKind, number> = {
 
 const EMOJI: Record<AlertKind, string> = {
   new_showtimes: "🎟️",
+  new_70mm_dates: "🎞️",
   tickets_on_sale: "🎫",
   deadline_met: "✅",
   deadline_missed: "⚠️",

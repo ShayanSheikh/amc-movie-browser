@@ -4,10 +4,10 @@ import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { getDb, getSettings, schema } from "@/db";
 import type { Movie, Theatre } from "@/lib/amc";
-import { pollNow } from "@/lib/poll/service";
+import { check70mmNow, pollNow } from "@/lib/poll/service";
 import { sendWebhook } from "@/lib/notify/webhook";
 
-const { theatres, movies, watchlist, deadlines, settings, alerts } = schema;
+const { theatres, movies, watchlist, deadlines, settings, alerts, seventyMmCoverage } = schema;
 
 function refreshAll() {
   revalidatePath("/", "layout");
@@ -22,6 +22,8 @@ export async function toggleFavorite(formData: FormData) {
     .values({ ...t, isFavorite })
     .onConflictDoUpdate({ target: theatres.id, set: { ...t, isFavorite } })
     .run();
+  // Starred again later: record its 70mm dates silently again rather than alert on everything posted meanwhile.
+  if (!isFavorite) db.delete(seventyMmCoverage).where(eq(seventyMmCoverage.theatreId, t.id)).run();
   refreshAll();
 }
 
@@ -41,6 +43,22 @@ export async function toggleWatch(formData: FormData) {
   const existing = db.select().from(watchlist).where(eq(watchlist.movieId, m.id)).get();
   if (existing) db.delete(watchlist).where(eq(watchlist.movieId, m.id)).run();
   else db.insert(watchlist).values({ movieId: m.id, onSaleSeenAt: onSaleSeenAt(m.ticketsOnSaleAt) }).run();
+  refreshAll();
+}
+
+export async function toggle70mmAlerts(formData: FormData) {
+  const movieId = Number(formData.get("movieId"));
+  const db = getDb();
+  const row = db.select().from(watchlist).where(eq(watchlist.movieId, movieId)).get();
+  if (!row) return;
+  db.update(watchlist).set({ alert70mm: !row.alert70mm }).where(eq(watchlist.movieId, movieId)).run();
+  // Turned on (again): the first check records the dates already posted without alerting.
+  if (!row.alert70mm) db.delete(seventyMmCoverage).where(eq(seventyMmCoverage.movieId, movieId)).run();
+  refreshAll();
+}
+
+export async function check70mmNowAction() {
+  await check70mmNow();
   refreshAll();
 }
 

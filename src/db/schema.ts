@@ -40,6 +40,8 @@ export const watchlist = sqliteTable("watchlist", {
    * tickets were already on sale when it was added (or the time passed long ago).
    */
   onSaleSeenAt: text("on_sale_seen_at"),
+  /** Watch for new dates of 70mm shows (see src/lib/poll/run70mm.ts). */
+  alert70mm: integer("alert_70mm", { mode: "boolean" }).notNull().default(false),
 });
 
 /**
@@ -73,6 +75,39 @@ export const showtimesSeen = sqliteTable(
   (t) => [index("showtimes_movie_theatre_idx").on(t.movieId, t.theatreId, t.startsAt)],
 );
 
+/**
+ * 70mm date watching. Per favorite theatre: the furthest date AMC has posted any showtimes for
+ * (new dates are added past it) and when every posted date was last swept.
+ */
+export const seventyMmTheatres = sqliteTable("seventy_mm_theatres", {
+  theatreId: integer("theatre_id").primaryKey(),
+  lastPostedDate: text("last_posted_date"), // YYYY-MM-DD
+  lastSweepAt: text("last_sweep_at"),
+});
+
+/** (movie, theatre) pairs whose posted 70mm dates have been recorded once, silently. */
+export const seventyMmCoverage = sqliteTable(
+  "seventy_mm_coverage",
+  {
+    movieId: integer("movie_id").notNull(),
+    theatreId: integer("theatre_id").notNull(),
+    seededAt: text("seeded_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.movieId, t.theatreId] })],
+);
+
+/** Dates on which a movie has had 70mm shows at a theatre. A new row after seeding means an alert. */
+export const seventyMmDates = sqliteTable(
+  "seventy_mm_dates",
+  {
+    movieId: integer("movie_id").notNull(),
+    theatreId: integer("theatre_id").notNull(),
+    date: text("date").notNull(), // YYYY-MM-DD
+    firstSeenAt: text("first_seen_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.movieId, t.theatreId, t.date] })],
+);
+
 export type DeadlineStatus = "pending" | "met" | "missed";
 
 export const deadlines = sqliteTable("deadlines", {
@@ -88,7 +123,7 @@ export const deadlines = sqliteTable("deadlines", {
   createdAt: createdAt(),
 });
 
-export type AlertKind = "new_showtimes" | "tickets_on_sale" | "deadline_met" | "deadline_missed" | "test";
+export type AlertKind = "new_showtimes" | "new_70mm_dates" | "tickets_on_sale" | "deadline_met" | "deadline_missed" | "test";
 
 export interface AlertPayload {
   title: string;
@@ -116,6 +151,8 @@ export const settings = sqliteTable("settings", {
   lastPollAt: text("last_poll_at"),
   lastPollError: text("last_poll_error"),
   lastPollSummary: text("last_poll_summary"),
+  last70mmCheckAt: text("last_70mm_check_at"),
+  last70mmError: text("last_70mm_error"),
 });
 
 export type Settings = typeof settings.$inferSelect;

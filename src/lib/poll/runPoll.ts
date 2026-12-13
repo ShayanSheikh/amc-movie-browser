@@ -17,12 +17,14 @@ import type { AmcClient } from "../amc/client";
 import type { Showtime } from "../amc/types";
 import { dateRange, formatDay, formatInstant, formatTime, toLocalDate, toLocalIso } from "../dates";
 import { sendWebhook } from "../notify/webhook";
+import { deliverPending, type SendFn } from "./deliver";
+import { serialized } from "./exclusive";
 
 export interface PollDeps {
   db: Db;
   client: AmcClient;
   now?: Date;
-  send?: (url: string, kind: AlertKind, payload: AlertPayload) => Promise<void>;
+  send?: SendFn;
 }
 
 export interface PollSummary {
@@ -38,8 +40,6 @@ export interface PollSummary {
 const MAX_LINES = 15;
 /** An on-sale time older than this when first noticed (app was off, or watched long ago) is skipped silently. */
 const ON_SALE_ALERT_WINDOW_MS = 48 * 60 * 60_000;
-/** Retry failed webhook deliveries for this long, then give up (they stay in the in-app feed). */
-const DELIVERY_RETRY_MS = 24 * 60 * 60_000;
 
 /**
  * A-List eligibility, the on-sale date and the release date can change after a movie is added,
@@ -278,25 +278,9 @@ export async function runPoll({ db, client, now = new Date(), send = sendWebhook
   });
 
   // 5. Delivery. Includes earlier undelivered alerts still inside the retry window.
-  if (cfg.webhookUrl) {
-    const cutoff = new Date(now.getTime() - DELIVERY_RETRY_MS).toISOString();
-    const queue = db
-      .select()
-      .from(alerts)
-      .where(and(isNull(alerts.deliveredAt), gte(alerts.createdAt, cutoff)))
-      .orderBy(alerts.id)
-      .all();
-    for (const a of queue) {
-      try {
-        await send(cfg.webhookUrl, a.kind, a.payload);
-        db.update(alerts).set({ deliveredAt: new Date().toISOString(), deliveryError: null }).where(eq(alerts.id, a.id)).run();
-        summary.alertsDelivered++;
-      } catch (err) {
-        db.update(alerts).set({ deliveryError: (err as Error).message }).where(eq(alerts.id, a.id)).run();
-        summary.errors.push(`webhook: ${(err as Error).message}`);
-      }
-    }
-  }
+  const delivery = await deliverPending(db, cfg.webhookUrl, now, send);
+  summary.alertsDelivered = delivery.delivered;
+  summary.errors.push(...delivery.errors);
 
   // Housekeeping: forget showtimes more than a day in the past.
   const yesterday = toLocalIso(new Date(now.getTime() - 86_400_000));
@@ -346,9 +330,9 @@ function showtimeAlert(
   };
 }
 
-// Shared by the scheduler and the API route so two polls never overlap.
+// Shared by the scheduler and the API route so two polls never overlap (nor overlap the 70mm check).
 let inFlight: Promise<PollSummary> | null = null;
 export function runPollExclusive(deps: PollDeps): Promise<PollSummary> {
-  if (!inFlight) inFlight = runPoll(deps).finally(() => (inFlight = null));
+  if (!inFlight) inFlight = serialized(() => runPoll(deps)).finally(() => (inFlight = null));
   return inFlight;
 }

@@ -266,8 +266,31 @@ async function mockFlows() {
   check("first poll seeds silently (no alerts)", (await alertFeed()).includes("No alerts yet"));
   check("dashboard shows seeded Starfall showtimes", /AMC Riverside 16 \d+ showtimes/.test(dash));
 
+  section("70mm dates");
+  const toggle70 = (f) => f.fields.movieId === "72001" && f.text.includes("70mm alerts");
+  check("70mm alerts start off", text(await page("/movies")).includes("70mm alerts off"));
+  await submit("/movies", toggle70);
+  let mv = text(await page("/movies"));
+  check("toggle turns 70mm alerts on", mv.includes("70mm alerts on") && mv.includes("Not checked yet"), mv.slice(0, 600));
+  await submit("/movies", buttonForm("Check 70mm now"));
+  mv = text(await page("/movies"));
+  check("first 70mm check ran and seeded silently", mv.includes("70mm dates are checked") && !mv.includes("Not checked yet") && (await alertFeed()).includes("No alerts yet"), mv.slice(0, 600));
+
   await submit("/settings", buttonForm("Advance"));
   check("mock step advanced to 1", text(await page("/settings")).includes("Current step: 1"));
+
+  const before70 = received.length;
+  await submit("/movies", buttonForm("Check 70mm now"));
+  let feed70 = await alertFeed();
+  check('"New 70mm dates: Glass Meridian" alert in-app', /New 70mm dates: Glass Meridian, \w{3}, \w{3} \d+ At AMC Riverside 16: \w{3}, \w{3} \d+: 2:15pm \(70MM\)/.test(feed70), feed70.slice(0, 400));
+  if (!realWebhook) check("70mm alert delivered to webhook", received.slice(before70).some((b) => b.kind === "new_70mm_dates" && b.title.includes("Glass Meridian")), JSON.stringify(received.slice(before70)).slice(0, 300));
+  await submit("/movies", buttonForm("Check 70mm now"));
+  feed70 = await alertFeed();
+  check("re-checking adds no 70mm alert", (feed70.match(/New 70mm dates/g) ?? []).length === 1, feed70.slice(0, 400));
+  await submit("/movies", toggle70);
+  check("toggle turns 70mm alerts off", text(await page("/movies")).includes("70mm alerts off"));
+
+  section("New-showtime alerts after AMC posts more");
 
   const before = received.length;
   await submit("/", buttonForm("Check now"));

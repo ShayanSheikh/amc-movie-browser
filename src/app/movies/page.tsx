@@ -1,7 +1,9 @@
 import { getAmcClient, type Movie, type MovieList } from "@/lib/amc";
 import { formatDay, toLocalDate, addDays } from "@/lib/dates";
 import { allDeadlines, favoriteTheatres, watchedMovies } from "@/lib/queries";
-import { addDeadline, deleteDeadline, toggleWatch, updateNotes } from "../actions";
+import { addDeadline, check70mmNowAction, deleteDeadline, toggle70mmAlerts, toggleWatch, updateNotes } from "../actions";
+import { getDb, getSettings } from "@/db";
+import { SEVENTY_MM_INTERVAL_MINUTES } from "@/lib/poll/service";
 import { SubmitButton } from "@/components/SubmitButton";
 import { StatusPill } from "@/components/StatusPill";
 import { MovieBadges } from "@/components/MovieBadges";
@@ -30,6 +32,8 @@ export default async function MoviesPage() {
   const favorites = favoriteTheatres();
   const deadlineRows = allDeadlines();
   const defaultDeadline = addDays(toLocalDate(new Date()), 14);
+  const cfg = getSettings(getDb());
+  const any70mm = watched.some((w) => w.alert70mm);
 
   return (
     <div className="space-y-6">
@@ -38,9 +42,24 @@ export default async function MoviesPage() {
         <p className="mb-3 text-sm text-zinc-500">
           Set a <strong>programming deadline</strong> to get warned if a movie still has no showtimes at a theatre by that date.
         </p>
+        {any70mm && (
+          <div className="mb-3 space-y-2 rounded-md bg-violet-50 p-3 text-sm dark:bg-violet-950">
+            <form action={check70mmNowAction} className="flex flex-wrap items-center gap-3">
+              <span className="text-zinc-600 dark:text-zinc-400">
+                70mm dates are checked every {SEVENTY_MM_INTERVAL_MINUTES} min at your favorite theatres.{" "}
+                {cfg.last70mmCheckAt ? `Last checked ${new Date(cfg.last70mmCheckAt).toLocaleString()}.` : "Not checked yet."}
+              </span>
+              <SubmitButton variant="secondary" pendingText="Checking…" className="text-xs">
+                Check 70mm now
+              </SubmitButton>
+            </form>
+            {favorites.length === 0 && <p className="text-red-600">Star a theatre (e.g. AMC Lincoln Square 13) for 70mm alerts to work.</p>}
+            {cfg.last70mmError && <pre className="overflow-x-auto text-xs text-red-700 dark:text-red-300">{cfg.last70mmError}</pre>}
+          </div>
+        )}
         {watched.length === 0 && <p className="text-sm text-zinc-500">Nothing yet. Add movies below.</p>}
         <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
-          {watched.map(({ movie, notes }) => {
+          {watched.map(({ movie, notes, alert70mm }) => {
             const ds = deadlineRows.filter((d) => d.deadline.movieId === movie.id);
             return (
               <li key={movie.id} className="space-y-2 py-3">
@@ -52,7 +71,15 @@ export default async function MoviesPage() {
                       <MovieBadges movie={movie} />
                     </div>
                   </div>
-                  <WatchButton movie={movie} watching />
+                  <div className="flex items-center gap-2">
+                    <form action={toggle70mmAlerts}>
+                      <input type="hidden" name="movieId" value={movie.id} />
+                      <SubmitButton variant={alert70mm ? "primary" : "ghost"} className="text-xs">
+                        {alert70mm ? "70mm alerts on" : "70mm alerts off"}
+                      </SubmitButton>
+                    </form>
+                    <WatchButton movie={movie} watching />
+                  </div>
                 </div>
                 <form action={updateNotes} className="flex gap-2">
                   <input type="hidden" name="movieId" value={movie.id} />
