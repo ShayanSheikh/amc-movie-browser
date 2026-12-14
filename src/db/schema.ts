@@ -159,13 +159,6 @@ export const showWatches = sqliteTable("show_watches", {
   isAlmostSoldOut: integer("is_almost_sold_out", { mode: "boolean" }),
   /** When it last went sold out, to say how long it was gone in the alert. */
   soldOutSince: text("sold_out_since"),
-  /** When it last went from sold out to open (null while sold out, or open since before watching). */
-  reopenedAt: text("reopened_at"),
-  /**
-   * Set when a reopening stays open a while still almost sold out: a seat AMC counts but won't sell
-   * (e.g. one wheelchair seat). Reopenings are then silent until it stays sold out long enough.
-   */
-  mutedAt: text("muted_at"),
   checkedAt: text("checked_at"),
   /** Added by the afternoon/evening rule rather than by hand. */
   auto: integer("auto", { mode: "boolean" }).notNull().default(false),

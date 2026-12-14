@@ -3,7 +3,7 @@ import { getDb, getSettings } from "@/db";
 import { formatDay, formatShowtime, formatTime } from "@/lib/dates";
 import { realSeatTally, statusChanges, upcoming70mmShowtimes, watchedShows } from "@/lib/queries";
 import { SHOW_WATCH_INTERVAL_MINUTES } from "@/lib/poll/service";
-import { AUTO_WATCH_FROM, AUTO_WATCH_UNTIL, UNMUTE_AFTER_SOLD_OUT_MS } from "@/lib/poll/runShowWatch";
+import { AUTO_WATCH_FROM, AUTO_WATCH_UNTIL } from "@/lib/poll/runShowWatch";
 import { toggleShowWatch } from "../actions";
 
 type Status = "open" | "almost" | "sold" | "unknown";
@@ -108,7 +108,6 @@ export default function SeventyMmBoard() {
                   )}
                   <span className="text-zinc-500">
                     @ {theatreName ?? `Theatre ${w.theatreId}`} · {w.checkedAt ? `checked ${when(w.checkedAt)}` : "not checked yet"}
-                    {w.mutedAt && ` · muted since ${when(w.mutedAt)}: leftover seat, quiet until sold out ${UNMUTE_AFTER_SOLD_OUT_MS / 3_600_000} h`}
                   </span>
                   <form action={toggleShowWatch}>
                     <input type="hidden" name="showtimeId" value={w.showtimeId} />

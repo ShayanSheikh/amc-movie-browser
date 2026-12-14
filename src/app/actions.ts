@@ -154,7 +154,7 @@ export async function toggleShowWatch(formData: FormData) {
   const row = db.select().from(showWatches).where(eq(showWatches.showtimeId, showtimeId)).get();
   if (row?.stopped) {
     // Restarted: the old state may be stale, so the next check only re-records it.
-    db.update(showWatches).set({ stopped: false, isSoldOut: null, soldOutSince: null, reopenedAt: null, mutedAt: null }).where(eq(showWatches.showtimeId, showtimeId)).run();
+    db.update(showWatches).set({ stopped: false, isSoldOut: null, soldOutSince: null }).where(eq(showWatches.showtimeId, showtimeId)).run();
   } else if (row?.auto) {
     db.update(showWatches).set({ stopped: true }).where(eq(showWatches.showtimeId, showtimeId)).run();
   } else if (row) {
