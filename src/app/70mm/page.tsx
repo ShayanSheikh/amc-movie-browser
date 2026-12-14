@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { getDb, getSettings } from "@/db";
 import { formatDay, formatShowtime, formatTime } from "@/lib/dates";
-import { realSeatTally, statusChanges, upcoming70mmShowtimes } from "@/lib/queries";
+import { realSeatTally, statusChanges, upcoming70mmShowtimes, watchedShows } from "@/lib/queries";
+import { SHOW_WATCH_INTERVAL_MINUTES } from "@/lib/poll/service";
+import { toggleShowWatch } from "../actions";
 
 type Status = "open" | "almost" | "sold" | "unknown";
 
@@ -31,6 +33,8 @@ export default function SeventyMmBoard() {
   const movieIds = [...new Set(rows.map((r) => r.show.movieId))];
   const changes = statusChanges(movieIds);
   const tally = realSeatTally();
+  const watched = watchedShows();
+  const watchedIds = new Set(watched.map((w) => w.watch.showtimeId));
   const lastChange = new Map<number, string>();
   for (const { change } of changes) if (!lastChange.has(change.showtimeId)) lastChange.set(change.showtimeId, change.seenAt);
 
@@ -76,6 +80,46 @@ export default function SeventyMmBoard() {
         </p>
       </div>
 
+      <div className="card space-y-2 text-sm">
+        <p className="font-medium">Watched shows</p>
+        <p className="text-zinc-600 dark:text-zinc-400">
+          Star a show below (☆ next to its time) to check it every {SHOW_WATCH_INTERVAL_MINUTES} minutes and get an alert the moment it
+          stops being sold out. Returned seats go again fast, so act on these right away.
+        </p>
+        {watched.length === 0 ? (
+          <p className="text-xs text-zinc-500">None yet.</p>
+        ) : (
+          <ul className="space-y-1">
+            {watched.map(({ watch: w, movieName, theatreName }) => {
+              const st = w.isSoldOut === null ? "unknown" : statusOf({ isSoldOut: w.isSoldOut, isAlmostSoldOut: w.isAlmostSoldOut });
+              return (
+                <li key={w.showtimeId} className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className={`rounded border px-1.5 py-0.5 ${STYLE[st].cls}`}>{STYLE[st].label}</span>
+                  {w.purchaseUrl ? (
+                    <a href={w.purchaseUrl} target="_blank" rel="noreferrer" className="underline">
+                      {movieName ?? `Movie ${w.movieId}`}, {formatShowtime(w.startsAt)}
+                    </a>
+                  ) : (
+                    <span>
+                      {movieName ?? `Movie ${w.movieId}`}, {formatShowtime(w.startsAt)}
+                    </span>
+                  )}
+                  <span className="text-zinc-500">
+                    @ {theatreName ?? `Theatre ${w.theatreId}`} · {w.checkedAt ? `checked ${when(w.checkedAt)}` : "not checked yet"}
+                  </span>
+                  <form action={toggleShowWatch}>
+                    <input type="hidden" name="showtimeId" value={w.showtimeId} />
+                    <button type="submit" className="text-zinc-500 underline hover:text-red-600">
+                      stop
+                    </button>
+                  </form>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
       {board.size === 0 && (
         <div className="card text-sm text-zinc-600 dark:text-zinc-400">
           No 70mm showtimes posted yet. Watch a movie on <Link className="underline" href="/movies">Movies</Link> and star a theatre
@@ -107,13 +151,28 @@ export default function SeventyMmBoard() {
                             {changed && <span className="ml-1">•</span>}
                           </>
                         );
-                        return s.purchaseUrl ? (
-                          <a key={s.id} href={s.purchaseUrl} target="_blank" rel="noreferrer" title={title} className={`${cls} hover:opacity-80`}>
-                            {body}
-                          </a>
-                        ) : (
-                          <span key={s.id} title={title} className={cls}>
-                            {body}
+                        const isWatched = watchedIds.has(s.id);
+                        return (
+                          <span key={s.id} className="inline-flex items-center">
+                            {s.purchaseUrl ? (
+                              <a href={s.purchaseUrl} target="_blank" rel="noreferrer" title={title} className={`${cls} hover:opacity-80`}>
+                                {body}
+                              </a>
+                            ) : (
+                              <span title={title} className={cls}>
+                                {body}
+                              </span>
+                            )}
+                            <form action={toggleShowWatch}>
+                              <input type="hidden" name="showtimeId" value={s.id} />
+                              <button
+                                type="submit"
+                                title={isWatched ? "Watched: click to stop" : `Watch: check every ${SHOW_WATCH_INTERVAL_MINUTES} min, alert when it stops being sold out`}
+                                className={`px-0.5 ${isWatched ? "text-amber-500" : "text-zinc-400 hover:text-amber-500"}`}
+                              >
+                                {isWatched ? "★" : "☆"}
+                              </button>
+                            </form>
                           </span>
                         );
                       })}

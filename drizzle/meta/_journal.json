@@ -57,6 +57,13 @@
       "when": 1797138784270,
       "tag": "0007_poll_covered_through",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797289059287,
+      "tag": "0008_show_watches",
+      "breakpoints": true
     }
   ]
 }

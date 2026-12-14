@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, like } from "drizzle-orm";
 import { getDb, schema } from "../db";
 import { toLocalIso } from "./dates";
 
-const { theatres, movies, watchlist, showtimesSeen, showtimeStatusChanges, deadlines, alerts } = schema;
+const { theatres, movies, watchlist, showtimesSeen, showtimeStatusChanges, deadlines, alerts, showWatches } = schema;
 
 export function favoriteTheatres() {
   return getDb().select().from(theatres).where(eq(theatres.isFavorite, true)).orderBy(asc(theatres.name)).all();
@@ -95,4 +95,16 @@ export function realSeatTally() {
     yes: rows.filter((r) => r.realSeats === true).length,
     no: rows.filter((r) => r.realSeats === false).length,
   };
+}
+
+/** Shows watched closely, soonest first. */
+export function watchedShows() {
+  return getDb()
+    .select({ watch: showWatches, movieName: movies.name, theatreName: theatres.name })
+    .from(showWatches)
+    .leftJoin(movies, eq(movies.id, showWatches.movieId))
+    .leftJoin(theatres, eq(theatres.id, showWatches.theatreId))
+    .where(gte(showWatches.startsAt, toLocalIso(new Date())))
+    .orderBy(asc(showWatches.startsAt))
+    .all();
 }

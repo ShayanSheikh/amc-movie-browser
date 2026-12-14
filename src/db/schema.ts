@@ -142,6 +142,27 @@ export const seventyMmDates = sqliteTable(
   (t) => [primaryKey({ columns: [t.movieId, t.theatreId, t.date] })],
 );
 
+/**
+ * Single shows watched closely (from the 70mm board): checked every couple of minutes, with an
+ * alert each time one goes from sold out to not sold out. Separate from showtimes_seen, which the
+ * regular poll owns and prunes.
+ */
+export const showWatches = sqliteTable("show_watches", {
+  showtimeId: integer("showtime_id").primaryKey(),
+  movieId: integer("movie_id").notNull(),
+  theatreId: integer("theatre_id").notNull(),
+  startsAt: text("starts_at").notNull(), // local ISO
+  format: text("format"),
+  purchaseUrl: text("purchase_url"),
+  /** Last seen state; null until the first check. */
+  isSoldOut: integer("is_sold_out", { mode: "boolean" }),
+  isAlmostSoldOut: integer("is_almost_sold_out", { mode: "boolean" }),
+  /** When it last went sold out, to say how long it was gone in the alert. */
+  soldOutSince: text("sold_out_since"),
+  checkedAt: text("checked_at"),
+  createdAt: createdAt(),
+});
+
 export type DeadlineStatus = "pending" | "met" | "missed";
 
 export const deadlines = sqliteTable("deadlines", {
@@ -161,6 +182,7 @@ export type AlertKind =
   | "new_showtimes"
   | "new_70mm_dates"
   | "almost_sold_out_cleared"
+  | "sold_out_reopened"
   | "tickets_on_sale"
   | "deadline_met"
   | "deadline_missed"

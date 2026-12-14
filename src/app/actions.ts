@@ -7,7 +7,8 @@ import type { Movie, Theatre } from "@/lib/amc";
 import { check70mmNow, pollNow } from "@/lib/poll/service";
 import { sendWebhook } from "@/lib/notify/webhook";
 
-const { theatres, movies, watchlist, deadlines, settings, alerts, seventyMmCoverage, pollCoverage, showtimeStatusChanges } = schema;
+const { theatres, movies, watchlist, deadlines, settings, alerts, seventyMmCoverage, pollCoverage, showtimeStatusChanges, showtimesSeen, showWatches } =
+  schema;
 
 function refreshAll() {
   revalidatePath("/", "layout");
@@ -143,6 +144,31 @@ export async function setRealSeats(formData: FormData) {
     .set({ realSeats: row.realSeats === answer ? null : answer })
     .where(eq(showtimeStatusChanges.id, changeId))
     .run();
+  refreshAll();
+}
+
+/** Watch / stop watching one show closely (70mm board). Starts from the regular poll's last view of it. */
+export async function toggleShowWatch(formData: FormData) {
+  const showtimeId = Number(formData.get("showtimeId"));
+  const db = getDb();
+  if (db.select().from(showWatches).where(eq(showWatches.showtimeId, showtimeId)).get()) {
+    db.delete(showWatches).where(eq(showWatches.showtimeId, showtimeId)).run();
+  } else {
+    const s = db.select().from(showtimesSeen).where(eq(showtimesSeen.id, showtimeId)).get();
+    if (!s) return;
+    db.insert(showWatches)
+      .values({
+        showtimeId,
+        movieId: s.movieId,
+        theatreId: s.theatreId,
+        startsAt: s.startsAt,
+        format: s.format,
+        purchaseUrl: s.purchaseUrl,
+        isSoldOut: s.isSoldOut,
+        isAlmostSoldOut: s.isAlmostSoldOut,
+      })
+      .run();
+  }
   refreshAll();
 }
 
