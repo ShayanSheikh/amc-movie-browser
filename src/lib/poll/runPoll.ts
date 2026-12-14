@@ -211,7 +211,14 @@ export async function runPoll({ db, client, now = new Date(), send = sendWebhook
             })
             .onConflictDoUpdate({
               target: showtimesSeen.id,
-              set: { lastSeenAt: stamp, isSoldOut: s.isSoldOut, isAlmostSoldOut: s.isAlmostSoldOut, startsAt: s.startsAt, format: s.format },
+              set: {
+                lastSeenAt: stamp,
+                isSoldOut: s.isSoldOut,
+                isAlmostSoldOut: s.isAlmostSoldOut,
+                startsAt: s.startsAt,
+                format: s.format,
+                purchaseUrl: s.purchaseUrl,
+              },
             })
             .run();
         }

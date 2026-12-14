@@ -171,6 +171,12 @@ export function normalizeShowtime(s: AmcShowtime): Showtime {
     format,
     isSoldOut: s.isSoldOut ?? false,
     isAlmostSoldOut: s.isAlmostSoldOut ?? false,
-    purchaseUrl: s.purchaseUrl ?? null,
+    // The API's purchaseUrl (/showtimes/all/<date>/<theatre>/all/<id>) is an old site layout that
+    // now 404s; the seat map lives at /showtimes/<id>/seats.
+    purchaseUrl: seatMapUrl(s.id),
   };
+}
+
+export function seatMapUrl(showtimeId: number): string {
+  return `https://www.amctheatres.com/showtimes/${showtimeId}/seats`;
 }
