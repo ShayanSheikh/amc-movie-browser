@@ -64,6 +64,13 @@
       "when": 1797289059287,
       "tag": "0008_show_watches",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797289552218,
+      "tag": "0009_show_watches_auto",
+      "breakpoints": true
     }
   ]
 }

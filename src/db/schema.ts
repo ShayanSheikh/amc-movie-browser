@@ -160,6 +160,10 @@ export const showWatches = sqliteTable("show_watches", {
   /** When it last went sold out, to say how long it was gone in the alert. */
   soldOutSince: text("sold_out_since"),
   checkedAt: text("checked_at"),
+  /** Added by the afternoon/evening rule rather than by hand. */
+  auto: integer("auto", { mode: "boolean" }).notNull().default(false),
+  /** Unstarred: kept (not deleted) so the rule doesn't add it straight back. Not checked. */
+  stopped: integer("stopped", { mode: "boolean" }).notNull().default(false),
   createdAt: createdAt(),
 });
 

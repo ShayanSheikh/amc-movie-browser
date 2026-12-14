@@ -3,6 +3,7 @@ import { getDb, getSettings } from "@/db";
 import { formatDay, formatShowtime, formatTime } from "@/lib/dates";
 import { realSeatTally, statusChanges, upcoming70mmShowtimes, watchedShows } from "@/lib/queries";
 import { SHOW_WATCH_INTERVAL_MINUTES } from "@/lib/poll/service";
+import { AUTO_WATCH_FROM, AUTO_WATCH_UNTIL } from "@/lib/poll/runShowWatch";
 import { toggleShowWatch } from "../actions";
 
 type Status = "open" | "almost" | "sold" | "unknown";
@@ -83,8 +84,9 @@ export default function SeventyMmBoard() {
       <div className="card space-y-2 text-sm">
         <p className="font-medium">Watched shows</p>
         <p className="text-zinc-600 dark:text-zinc-400">
-          Star a show below (☆ next to its time) to check it every {SHOW_WATCH_INTERVAL_MINUTES} minutes and get an alert the moment it
-          stops being sold out. Returned seats go again fast, so act on these right away.
+          Watched shows are checked every {SHOW_WATCH_INTERVAL_MINUTES} minutes, with an alert the moment one stops being sold out.
+          Returned seats go again fast, so act on these right away. Shows starting {formatTime(`2000-01-01T${AUTO_WATCH_FROM}`)}–
+          {formatTime(`2000-01-01T${AUTO_WATCH_UNTIL}`)} are watched automatically (★); star or unstar any show below to change that.
         </p>
         {watched.length === 0 ? (
           <p className="text-xs text-zinc-500">None yet.</p>

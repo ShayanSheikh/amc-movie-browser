@@ -1,9 +1,10 @@
-import { eq, lt } from "drizzle-orm";
+import { and, eq, gte, like, lt } from "drizzle-orm";
 import type { Db } from "../../db";
 import { getSettings } from "../../db";
-import { alerts, movies, showWatches, theatres, type AlertPayload } from "../../db/schema";
+import { alerts, movies, showtimesSeen, showWatches, theatres, watchlist, type AlertPayload } from "../../db/schema";
 import type { AmcClient } from "../amc/client";
 import { AmcHttpError } from "../amc/httpClient";
+import { matchesFormat } from "../amc/types";
 import { formatShowtime, toLocalIso } from "../dates";
 import { sendWebhook } from "../notify/webhook";
 import { deliverPending, type SendFn } from "./deliver";
@@ -13,7 +14,14 @@ import { serialized } from "./exclusive";
  * Watched shows: sold-out shows you want a seat for. Seats that come back (returns, released
  * holds) go again within minutes, so these are checked every couple of minutes, one request per
  * theatre and date, and every sold out -> not sold out change sends an alert right away.
+ *
+ * Besides shows starred by hand, every 70mm show on the board (70mm alerts on, favorite theatre)
+ * starting in the afternoon or evening is watched automatically. Overnight and morning shows aren't.
  */
+
+/** Start times (local HH:MM, inclusive) watched automatically. 11pm and later counts as overnight. */
+export const AUTO_WATCH_FROM = "12:00";
+export const AUTO_WATCH_UNTIL = "22:00";
 
 export interface ShowWatchDeps {
   db: Db;
@@ -37,7 +45,8 @@ export async function runShowWatch({ db, client, now = new Date(), send = sendWe
 
   // Shows that have started are done with.
   db.delete(showWatches).where(lt(showWatches.startsAt, toLocalIso(now))).run();
-  const watches = db.select().from(showWatches).all();
+  addAutoWatches(db, now);
+  const watches = db.select().from(showWatches).where(eq(showWatches.stopped, false)).all();
   summary.watched = watches.length;
   if (!watches.length) return summary;
 
@@ -97,6 +106,35 @@ export async function runShowWatch({ db, client, now = new Date(), send = sendWe
     summary.errors.push(...delivery.errors);
   }
   return summary;
+}
+
+/** Watches the board's afternoon and evening 70mm shows, starting from the regular poll's view of them. */
+function addAutoWatches(db: Db, now: Date) {
+  const rows = db
+    .select({ show: showtimesSeen, formatFilter: watchlist.formatFilter })
+    .from(showtimesSeen)
+    .innerJoin(watchlist, and(eq(watchlist.movieId, showtimesSeen.movieId), eq(watchlist.alert70mm, true)))
+    .innerJoin(theatres, and(eq(theatres.id, showtimesSeen.theatreId), eq(theatres.isFavorite, true)))
+    .where(and(like(showtimesSeen.format, "%70MM%"), gte(showtimesSeen.startsAt, toLocalIso(now))))
+    .all();
+  for (const { show: s, formatFilter } of rows) {
+    const time = s.startsAt.slice(11, 16);
+    if (time < AUTO_WATCH_FROM || time > AUTO_WATCH_UNTIL || !matchesFormat(s.format, formatFilter)) continue;
+    db.insert(showWatches)
+      .values({
+        showtimeId: s.id,
+        movieId: s.movieId,
+        theatreId: s.theatreId,
+        startsAt: s.startsAt,
+        format: s.format,
+        purchaseUrl: s.purchaseUrl,
+        isSoldOut: s.isSoldOut,
+        isAlmostSoldOut: s.isAlmostSoldOut,
+        auto: true,
+      })
+      .onConflictDoNothing()
+      .run();
+  }
 }
 
 export function runShowWatchExclusive(deps: ShowWatchDeps): Promise<ShowWatchSummary> {

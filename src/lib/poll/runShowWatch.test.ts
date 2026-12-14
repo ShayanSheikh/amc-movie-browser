@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { createDb, type Db } from "../../db";
-import { alerts, movies, settings, showWatches, theatres } from "../../db/schema";
+import { eq } from "drizzle-orm";
+import { alerts, movies, settings, showtimesSeen, showWatches, theatres, watchlist } from "../../db/schema";
 import type { AmcClient } from "../amc/client";
 import { AmcHttpError } from "../amc/httpClient";
 import type { Showtime } from "../amc/types";
@@ -105,5 +106,51 @@ describe("runShowWatch", () => {
     state = { soldOut: false, almost: true };
     await run(minutes(4));
     expect(reopenAlerts()).toHaveLength(1);
+  });
+
+  describe("afternoon and evening shows", () => {
+    const seen = (id: number, startsAt: string, format = "IMAX 70MM") =>
+      db.insert(showtimesSeen)
+        .values({ id, movieId: 1, theatreId: 10, startsAt, format, isSoldOut: true, isAlmostSoldOut: true, firstSeenAt: "x", lastSeenAt: "x" })
+        .run();
+    const watchedIds = () => db.select().from(showWatches).all().map((w) => w.showtimeId).sort();
+
+    beforeEach(() => {
+      db.insert(watchlist).values({ movieId: 1, alert70mm: true, formatFilter: "IMAX 70MM" }).run();
+      seen(601, "2026-12-17T09:15:00"); // morning
+      seen(602, "2026-12-17T12:30:00");
+      seen(603, "2026-12-17T19:30:00");
+      seen(604, "2026-12-17T22:00:00"); // last start counted as evening
+      seen(605, "2026-12-17T23:00:00"); // overnight
+      seen(606, "2026-12-18T02:30:00"); // overnight
+      seen(607, "2026-12-17T16:00:00", "IMAX"); // not 70mm
+      seen(608, "2026-12-13T13:00:00"); // already over
+    });
+
+    it("watches 70mm shows starting noon to 10pm only", async () => {
+      await run();
+      expect(watchedIds()).toEqual([602, 603, 604]);
+      expect(db.select().from(showWatches).all().every((w) => w.auto)).toBe(true);
+    });
+
+    it("needs 70mm alerts on and a favorite theatre", async () => {
+      db.update(watchlist).set({ alert70mm: false }).run();
+      await run();
+      expect(watchedIds()).toEqual([]);
+      db.update(watchlist).set({ alert70mm: true }).run();
+      db.update(theatres).set({ isFavorite: false }).run();
+      await run();
+      expect(watchedIds()).toEqual([]);
+    });
+
+    it("leaves a stopped one stopped: not re-added, not checked", async () => {
+      await run();
+      db.update(showWatches).set({ stopped: true }).where(eq(showWatches.showtimeId, 603)).run();
+      getShowtimes.mockClear();
+      getShowtimes.mockResolvedValue([show(603, "2026-12-17T19:30:00", { soldOut: false, almost: false })]);
+      await run(minutes(2));
+      expect(db.select().from(showWatches).where(eq(showWatches.showtimeId, 603)).get()!.stopped).toBe(true);
+      expect(reopenAlerts()).toHaveLength(0);
+    });
   });
 });

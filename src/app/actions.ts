@@ -151,7 +151,13 @@ export async function setRealSeats(formData: FormData) {
 export async function toggleShowWatch(formData: FormData) {
   const showtimeId = Number(formData.get("showtimeId"));
   const db = getDb();
-  if (db.select().from(showWatches).where(eq(showWatches.showtimeId, showtimeId)).get()) {
+  const row = db.select().from(showWatches).where(eq(showWatches.showtimeId, showtimeId)).get();
+  if (row?.stopped) {
+    // Restarted: the old state may be stale, so the next check only re-records it.
+    db.update(showWatches).set({ stopped: false, isSoldOut: null, soldOutSince: null }).where(eq(showWatches.showtimeId, showtimeId)).run();
+  } else if (row?.auto) {
+    db.update(showWatches).set({ stopped: true }).where(eq(showWatches.showtimeId, showtimeId)).run();
+  } else if (row) {
     db.delete(showWatches).where(eq(showWatches.showtimeId, showtimeId)).run();
   } else {
     const s = db.select().from(showtimesSeen).where(eq(showtimesSeen.id, showtimeId)).get();

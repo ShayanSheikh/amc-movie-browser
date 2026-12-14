@@ -104,7 +104,7 @@ export function watchedShows() {
     .from(showWatches)
     .leftJoin(movies, eq(movies.id, showWatches.movieId))
     .leftJoin(theatres, eq(theatres.id, showWatches.theatreId))
-    .where(gte(showWatches.startsAt, toLocalIso(new Date())))
+    .where(and(eq(showWatches.stopped, false), gte(showWatches.startsAt, toLocalIso(new Date()))))
     .orderBy(asc(showWatches.startsAt))
     .all();
 }
