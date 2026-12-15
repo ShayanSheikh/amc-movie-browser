@@ -254,7 +254,10 @@ async function mockFlows() {
 
   section("New-showtime alerts");
   await submit("/settings", (f) => "webhookUrl" in f.fields, { webhookUrl });
-  check("webhook URL saved", (await page("/settings")).includes(webhookUrl.replace(/&/g, "&amp;")));
+  const settingsHtml = await page("/settings");
+  check("webhook URL saved, and not sent to the browser", text(settingsHtml).includes("webhook is saved (hidden)") && !settingsHtml.includes(webhookUrl));
+  // Saving other settings with the (always empty) URL box keeps it; the alert deliveries below prove it.
+  await submit("/settings", (f) => "webhookUrl" in f.fields, { daysAhead: "14" });
 
   const test = await callAction("sendTestWebhook");
   check("Send test reports success", test.includes('"ok":true'), test.slice(-300));
@@ -410,6 +413,9 @@ async function mockFlows() {
   await submit("/", buttonForm("Clear"));
   check("Clear keeps the answers", text(await page("/70mm")).includes("real seats: 1 yes, 0 no"));
   await submit("/movies", toggle70);
+
+  await submit("/settings", (f) => "webhookUrl" in f.fields, { removeWebhook: "on" });
+  check("webhook can be removed", !text(await page("/settings")).includes("is saved (hidden)"));
 }
 
 // ---------- run ----------

@@ -96,7 +96,9 @@ export async function deleteDeadline(formData: FormData) {
 }
 
 export async function saveSettings(formData: FormData) {
-  const webhookUrl = String(formData.get("webhookUrl") ?? "").trim() || null;
+  // The form never shows the saved URL, so empty means "keep it" unless removal is ticked.
+  const entered = String(formData.get("webhookUrl") ?? "").trim();
+  const webhookUrl = formData.get("removeWebhook") ? null : entered || getSettings(getDb()).webhookUrl;
   const pollIntervalMinutes = clamp(Number(formData.get("pollIntervalMinutes")), 5, 24 * 60, 30);
   const daysAhead = clamp(Number(formData.get("daysAhead")), 1, 60, 14);
   getDb().update(settings).set({ webhookUrl, pollIntervalMinutes, daysAhead }).where(eq(settings.id, 1)).run();

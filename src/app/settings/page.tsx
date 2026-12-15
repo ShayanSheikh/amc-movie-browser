@@ -1,6 +1,7 @@
 import { getDb, getSettings } from "@/db";
 import { amcMode } from "@/lib/amc";
 import { pollNowAction, saveSettings, setMockStep } from "../actions";
+import { detectFlavor } from "@/lib/notify/webhook";
 import { SubmitButton } from "@/components/SubmitButton";
 import { TestWebhookButton } from "@/components/TestWebhookButton";
 import type { PollSummary } from "@/lib/poll/runPoll";
@@ -9,6 +10,10 @@ export default function SettingsPage() {
   const cfg = getSettings(getDb());
   const mode = amcMode();
   const last = cfg.lastPollSummary ? (JSON.parse(cfg.lastPollSummary) as PollSummary) : null;
+  // The URL is a secret (anyone with it can post to the channel) and the app has no login, so it's never sent to the browser.
+  const saved = cfg.webhookUrl
+    ? { discord: "A Discord webhook", slack: "A Slack webhook", generic: "A webhook" }[detectFlavor(cfg.webhookUrl)] + " is saved (hidden)."
+    : null;
 
   return (
     <div className="max-w-2xl space-y-6">
@@ -17,17 +22,23 @@ export default function SettingsPage() {
         <form action={saveSettings} className="space-y-4">
           <label className="block space-y-1">
             <span className="text-sm font-medium">Discord or Slack webhook URL</span>
+            {saved && <span className="block text-sm text-zinc-600 dark:text-zinc-400">{saved}</span>}
             <input
               name="webhookUrl"
               type="url"
-              defaultValue={cfg.webhookUrl ?? ""}
-              placeholder="https://discord.com/api/webhooks/…"
+              placeholder={saved ? "Paste a new URL to replace it" : "https://discord.com/api/webhooks/…"}
               className="input w-full"
             />
             <span className="block text-xs text-zinc-500">
-              Discord: Server Settings → Integrations → Webhooks. Slack: create an Incoming Webhook app. Leave empty for in-app alerts only.
+              Discord: Server Settings → Integrations → Webhooks. Slack: create an Incoming Webhook app.{" "}
+              {saved ? "Leave empty to keep the saved one." : "Leave empty for in-app alerts only."}
             </span>
           </label>
+          {saved && (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="removeWebhook" /> Remove the saved webhook (in-app alerts only)
+            </label>
+          )}
           <div className="flex flex-wrap gap-4">
             <label className="space-y-1">
               <span className="block text-sm font-medium">Check every (minutes)</span>
