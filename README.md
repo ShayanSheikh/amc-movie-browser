@@ -21,7 +21,7 @@ Pages:
 - **/** shows the dashboard: your watchlist with per-movie showtime status, deadlines and the alert feed.
 - **/theatres**: search by zip or city, then star theatres. Only starred theatres get polled.
 - **/movies**: Now playing and Coming soon. Add movies to your watchlist (with notes) and add deadlines. Each watched movie also has a **Formats** filter and a **70mm alerts** toggle (see below).
-- **/settings**: webhook URL, poll interval, how many days ahead to check, "Check now", and mock controls.
+- **/settings**: webhook URL (never shown again once saved; leave the box empty to keep it), poll interval, how many days ahead to check, "Check now", and mock controls.
 
 ## Mock mode
 
@@ -42,6 +42,10 @@ If `AMC_API_KEY` is exported in your shell but you want mock data anyway, set `A
 **70mm alerts.** Turn on "70mm alerts" for a movie and the app checks your starred theatres every 5 minutes for 70mm showtimes on dates that had none, then sends a `new_70mm_dates` alert listing the new dates and times with a buy link. Each check fetches the day or two past the furthest date each theatre has posted (2 requests per theatre). Once an hour, and right after a movie is switched on or a theatre is starred, it sweeps every posted date to catch shows added to dates already on sale. The first sweep for a movie/theatre pair is silent. If AMC returns `429`, the check backs off for 10, 20, 40, then 60 minutes. You need a starred 70mm theatre (e.g. AMC Lincoln Square 13) for this to find anything.
 
 **Seats opened? alerts.** With "70mm alerts" on, the regular poll also sends an `almost_sold_out_cleared` alert when a 70mm show stops being marked almost sold out without selling out (one alert per movie/theatre per poll, listing the shows). Nothing fires on a show's first sighting or after it starts, and a show alerts again only after it's been seen almost sold out again. AMC's flag can't tell a block of seats from one wheelchair seat, so each show in the feed has "Real seats? yes / no" buttons. The answers are kept with the change log on **/70mm** (Clear doesn't remove them), which shows the tally.
+
+**Watched shows.** On **/70mm**, star (☆) a show to watch it closely: it's checked every 2 minutes, and each time it goes from sold out to not sold out you get a `sold_out_reopened` alert ("Not sold out anymore: …") with a seat-map link. With "70mm alerts" on, every board show starting 12pm–10pm is watched automatically (not overnight or morning shows); unstarring one keeps it off. It costs one AMC request per theatre per date with watched shows, and backs off on `429`. AMC's own app can lag the API by several minutes, so if the seat map still says sold out, refresh it. The flag can't tell real seats from a single wheelchair seat.
+
+**New days in the window.** As the "days ahead" window moves forward each day (or you raise it), shows on the newly visible days are recorded silently rather than alerted as new. A movie's very first shows at a theatre still raise "Tickets are up", listing only those not sold out or almost sold out.
 
 ## Going live
 
@@ -66,13 +70,13 @@ Paste a webhook URL on /settings and use **Send test** to check it. The format i
 | `https://hooks.slack.com/...` | Slack header + section blocks |
 | anything else | generic JSON: `{ kind, title, text, lines, url?, movieId?, theatreId? }` |
 
-Alert types: `new_showtimes`, `tickets_on_sale`, `new_70mm_dates`, `almost_sold_out_cleared`, `deadline_met`, `deadline_missed`, `test`. Every alert also stays in the in-app feed. If a delivery fails, it's retried on each poll for 24 hours, then dropped (it stays in the feed).
+Alert types: `new_showtimes`, `tickets_on_sale`, `new_70mm_dates`, `almost_sold_out_cleared`, `sold_out_reopened`, `deadline_met`, `deadline_missed`, `test`. Every alert also stays in the in-app feed. If a delivery fails, it's retried on each poll for 24 hours, then dropped (it stays in the feed).
 
 ## Scheduling polls
 
 There are two ways to run polls. Pick one.
 
-**Built-in scheduler (default).** It suits a home server, a VPS, or `npm run dev` on your laptop. The scheduler starts with the server (`src/instrumentation.ts`), ticks every minute, and polls once the interval set on /settings has passed (default 30 minutes). The 70mm check runs every 5 minutes on its own schedule. It makes no AMC requests unless some movie has 70mm alerts on. Changing the interval doesn't need a restart. In production:
+**Built-in scheduler (default).** It suits a home server, a VPS, or `npm run dev` on your laptop. The scheduler starts with the server (`src/instrumentation.ts`), ticks every minute, and polls once the interval set on /settings has passed (default 30 minutes). The 70mm check runs every 5 minutes and watched shows every 2, each on its own schedule. It makes no AMC requests unless some movie has 70mm alerts on. Changing the interval doesn't need a restart. In production:
 
 ```bash
 npm run build
@@ -86,6 +90,8 @@ curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://your-host/api/cron/
 ```
 
 It accepts GET or POST and returns the poll summary as JSON (`401` without the right secret). Vercel Cron sends the `Authorization: Bearer $CRON_SECRET` header for you. The endpoint polls every time it's called and ignores the interval on /settings, so your cron schedule sets the interval.
+
+Watched shows only run under the built-in scheduler; the cron endpoint doesn't cover them yet.
 
 If you use 70mm alerts, add a second job that runs every 5 minutes and calls the endpoint with `?only=70mm`. That runs just the 70mm check, not a full poll:
 
@@ -103,6 +109,14 @@ npx next start -H 0.0.0.0 -p 3000
 ```
 
 Find the laptop's IP with `ip -4 addr` and open `http://<laptop-ip>:3000` on the phone. Type the `http://`, or the browser may try HTTPS. Use the production server, not `npm run dev`: `next dev` blocks some requests from other devices unless `allowedDevOrigins` is set in `next.config.ts`. This uses the real `./data/app.db` and runs the scheduler.
+
+If the phone can't connect and `ufw` is on, allow your home network (adjust the range to yours):
+
+```bash
+sudo ufw allow from 192.168.1.0/24 to any port 3000 proto tcp
+```
+
+The app has no login, so anyone on that network can use it. The webhook URL is never sent to the browser. On public WiFi that uses the same address range, stop the server or remove the rule (`sudo ufw delete allow ...`).
 
 `npm run verify` and `verify:live` run `next dev`, which writes to the same `.next` folder and breaks a running `next start`. After running them, stop the server, run `npm run build` again and restart it.
 
